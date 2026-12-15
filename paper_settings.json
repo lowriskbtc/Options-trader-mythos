@@ -1,0 +1,15 @@
+{
+  "enabled": false,
+  "starting_cash": 10000,
+  "max_open_positions": 5,
+  "max_cost_per_trade": 500,
+  "enter_on": [
+    "triggered"
+  ],
+  "skip_earnings": true,
+  "take_profit_pct": 50,
+  "stop_loss_pct": 35,
+  "exit_dte": 2,
+  "exit_if_invalid": true,
+  "reentry_cooldown_days": 3
+}

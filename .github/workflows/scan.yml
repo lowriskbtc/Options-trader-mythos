@@ -7,14 +7,16 @@ on:
     #   ~9:05 AM ET  -> premarket (gap check)
     #   ~10:05 AM ET -> open (live price + option quotes)
     #   ~4:20 PM ET  -> close (setups on finished candles)
+    #   hourly in market hours -> monitor (current prices, statuses, paper positions)
     - cron: "5 13,14,15 * * 1-5"
     - cron: "20 20,21 * * 1-5"
+    - cron: "35 16,17,18,19 * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
         description: "auto = pick from the clock (off-hours runs use the close scan)"
         type: choice
-        options: [auto, close, premarket, open]
+        options: [auto, close, premarket, open, monitor]
         default: auto
 
 permissions:
@@ -51,7 +53,7 @@ jobs:
         run: |
           git config user.name "scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/results.json
+          git add docs/data
           git diff --cached --quiet && exit 0
           git commit -m "scan $(date -u +'%Y-%m-%d %H:%M UTC')"
           git pull --rebase

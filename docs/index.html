@@ -50,6 +50,35 @@
   .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--muted)}
   .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
 
+
+  /* Paper account */
+  .paper{margin-top:20px;background:var(--panel);border-radius:var(--r-lg);padding:18px 16px 16px}
+  .paper-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .paper-head h2{font-size:17px;font-weight:700;margin-right:auto}
+  .pill{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--sunk);color:var(--muted)}
+  .pill.on{background:var(--call-soft);color:var(--call)}
+  .ghost{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--ink);color:var(--ink);font-weight:600;font-size:14px;text-decoration:none}
+  .ghost.quiet{border-color:var(--line);color:var(--muted)}
+  .paper p.lead{color:var(--muted);font-size:14px;margin-top:8px}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 16px;margin-top:16px}
+  .stat .l{font-size:12px;color:var(--muted)}
+  .stat .v{font-size:22px;font-weight:800;font-variation-settings:'wdth' 108;line-height:1.15}
+  .stat .v.big{font-size:30px}
+  .curve{display:block;width:100%;height:auto;margin-top:14px}
+  .curve text{font-size:11px;fill:var(--faint)}
+  .pos{border-top:1px solid var(--line);padding:12px 0}
+  .pos:first-child{border-top:0}
+  .pos-top{display:grid;grid-template-columns:1fr auto;gap:2px 12px}
+  .pos-top b{font-size:15px}
+  .pos-top .pl{text-align:right;font-weight:700}
+  .pos-top small{color:var(--muted);font-size:13px}
+  .pos svg{display:block;width:100%;height:28px;margin-top:8px}
+  .paper h3{font-size:14px;margin:18px 0 4px;color:var(--muted);font-weight:600}
+  .trades td{font-size:13px}
+  .log{list-style:none;font-size:13px;color:var(--muted);display:grid;gap:6px}
+  .log time{color:var(--faint);margin-right:6px}
+  @media (min-width:560px){ .stats{grid-template-columns:repeat(4,1fr)} }
+
   /* Scan switcher */
   .scans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
   .scan{border:0;text-align:left;background:var(--panel);color:var(--ink);border-radius:var(--r-md);padding:12px 12px 10px;cursor:pointer;
@@ -125,6 +154,7 @@
     <a class="run" id="runBtn" href="#" target="_blank" rel="noopener">Run scan</a>
   </header>
   <div id="banners"></div>
+  <section class="paper" id="paper" hidden></section>
 
   <section class="map" id="map" hidden>
     <h2>How close each setup is to firing</h2>
@@ -163,7 +193,7 @@ const css = name => getComputedStyle(document.documentElement).getPropertyValue(
 const S = { data: null, tab: load('tab') || 'breakout', act: load('act') === '1', liquid: load('liquid') === '1', noEarn: load('noEarn') === '1' };
 const SCAN_NAME = { breakout: 'Pre-breakout', pullback: 'Pullback', breakdown: 'Pre-breakdown' };
 const STATUS = { ready: 'Ready', triggered: 'Triggered', gapped: 'Gapped past', invalid: 'Invalid' };
-const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: 'After-open check' };
+const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: 'After-open check', monitor: 'Hourly check' };
 
 (function () {   // "Run scan" opens this repo's workflow on <user>.github.io/<repo>/
   const host = location.hostname, path = location.pathname.split('/').filter(Boolean);
@@ -297,6 +327,77 @@ function hitCard(key, side, h) {
   </article>`;
 }
 
+
+// ---------- Paper account ----------
+const money = (v, d = 2) => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const sMoney = v => (v >= 0 ? '+' : '') + money(v);
+function repoUrl(file) {
+  const host = location.hostname, path = location.pathname.split('/').filter(Boolean);
+  return host.endsWith('github.io') && path.length ? `https://github.com/${host.split('.')[0]}/${path[0]}/actions/workflows/${file}` : null;
+}
+function equityCurve(points, start) {
+  if (!points || points.length < 2) return '';
+  const W = Math.max(280, $('paper').clientWidth - 32), H = 120, pad = 6;
+  const ys = points.map(p => p.equity), lo = Math.min(...ys, start), hi = Math.max(...ys, start), span = (hi - lo) || 1;
+  const X = i => pad + i / (points.length - 1) * (W - 2 * pad - 52), Y = v => pad + (hi - v) / span * (H - 2 * pad - 16);
+  const line = points.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(p.equity).toFixed(1)).join('');
+  const up = ys[ys.length - 1] >= start, col = up ? css('--call') : css('--put');
+  const t0 = new Date(points[0].t).toLocaleDateString('en-US', {...ET, month: 'numeric', day: 'numeric'});
+  return `<svg class="curve" viewBox="0 0 ${W} ${H}" role="img" aria-label="Paper account value over time, now ${money(ys[ys.length - 1])}">
+    <line x1="${pad}" x2="${W - 52}" y1="${Y(start)}" y2="${Y(start)}" stroke="${css('--line')}" stroke-dasharray="4 4"/>
+    <text x="${W - 48}" y="${Y(start) + 4}">start</text>
+    <path d="${line}L${X(points.length - 1)},${H - 16}L${X(0)},${H - 16}Z" fill="${col}" opacity=".1"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="${X(points.length - 1)}" cy="${Y(ys[ys.length - 1])}" r="4.5" fill="${col}"/>
+    <text x="${pad}" y="${H - 2}">${t0}</text><text x="${W - 52}" y="${H - 2}" text-anchor="end">now</text></svg>`;
+}
+// Where an open position sits between its stop and its target.
+function stopTarget(p, set) {
+  const stop = p.entry_price * (1 - set.stop_loss_pct / 100), target = p.entry_price * (1 + set.take_profit_pct / 100);
+  const m = p.mark ?? p.entry_price, f = v => Math.max(0, Math.min(1, (v - stop) / (target - stop)));
+  const W = 300, x = v => 6 + f(v) * (W - 12), col = m >= p.entry_price ? css('--call') : css('--put');
+  return `<svg viewBox="0 0 ${W} 28" preserveAspectRatio="none" role="img" aria-label="Mark ${money(m)} between stop ${money(stop)} and target ${money(target)}">
+    <rect x="6" y="11" width="${W - 12}" height="6" rx="3" fill="${css('--grid')}"/>
+    <rect x="${Math.min(x(p.entry_price), x(m))}" y="11" width="${Math.abs(x(m) - x(p.entry_price))}" height="6" fill="${col}" opacity=".5"/>
+    <rect x="${x(p.entry_price) - 1}" y="6" width="2" height="16" fill="${css('--ink')}"/>
+    <circle cx="${x(m)}" cy="14" r="6" fill="${col}"/></svg>
+    <div class="pos-top"><small>Stop ${money(stop)}</small><small style="text-align:right">Target ${money(target)}</small></div>`;
+}
+function renderPaper(pp) {
+  const el = $('paper'), url = repoUrl('paper.yml');
+  if (!pp) { el.hidden = !url; if (url) el.innerHTML = `<div class="paper-head"><h2>Paper trading</h2><span class="pill">Off</span><a class="ghost" href="${url}" target="_blank" rel="noopener">Turn on</a></div><p class="lead">Simulated trades on setups that trigger. Nothing is sent to Robinhood.</p>`; return; }
+  el.hidden = false;
+  const set = pp.settings || {}, on = !!set.enabled, start = pp.starting_cash ?? set.starting_cash ?? 10000;
+  const eq = pp.cash + pp.positions.reduce((a, p) => a + (p.mark ?? p.entry_price) * 100 * p.qty, 0);
+  const wins = pp.closed.filter(c => c.pnl > 0).length, realized = pp.closed.reduce((a, c) => a + c.pnl, 0);
+  const open = pp.positions.reduce((a, p) => a + ((p.mark ?? p.entry_price) * 100 * p.qty - p.cost), 0);
+  const today = new Date();
+  const posHtml = pp.positions.map(p => {
+    const val = (p.mark ?? p.entry_price) * 100 * p.qty, pl = val - p.cost, pct = pl / p.cost * 100;
+    const dte = Math.round((new Date(p.expiry + 'T16:00:00-05:00') - today) / 864e5);
+    return `<div class="pos"><div class="pos-top"><b>${esc(p.qty)} × ${esc(p.label)}</b><span class="pl num ${pl >= 0 ? 'up' : 'dn'}">${sMoney(pl)}</span>
+      <small>Bought ${money(p.entry_price)} on ${mmdd(p.entry_time.slice(0, 10))}, now ${money(p.mark ?? p.entry_price)}. ${dte} days left</small><small class="num ${pl >= 0 ? 'up' : 'dn'}" style="text-align:right">${signed(pct)}</small></div>
+      ${stopTarget(p, set)}</div>`;
+  }).join('') || `<p class="lead">No open positions. ${on ? 'The next triggered setup with a liquid contract will be bought.' : 'Turn paper trading on to start.'}</p>`;
+  const closed = pp.closed.slice(0, 12).map(c => `<tr><td>${esc(c.qty)} × ${esc(c.label)}<br><span style="color:var(--faint)">${esc(c.reason)}, ${mmdd(c.exit_time.slice(0, 10))}</span></td>
+      <td class="num ${c.pnl >= 0 ? 'up' : 'dn'}">${sMoney(c.pnl)}<br>${signed(c.pnl_pct)}</td></tr>`).join('');
+  const log = pp.events.slice(0, 8).map(e => `<li><time>${new Date(e.t).toLocaleString('en-US', {...ET, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit'})}</time>${esc(e.text)}</li>`).join('');
+  el.innerHTML = `<div class="paper-head"><h2>Paper trading</h2><span class="pill ${on ? 'on' : ''}">${on ? 'On' : 'Off'}</span>
+      ${url ? `<a class="ghost" href="${url}" target="_blank" rel="noopener">${on ? 'Turn off' : 'Turn on'}</a>` : ''}</div>
+    <p class="lead">Buys when a setup triggers, up to ${money(set.max_cost_per_trade ?? 500, 0)} a trade and ${set.max_open_positions ?? 5} at once, at the ask. Sells at the bid at +${set.take_profit_pct}%, −${set.stop_loss_pct}%, ${set.exit_dte} days before expiry${set.exit_if_invalid ? ', or when the setup turns invalid' : ''}. Nothing is sent to Robinhood.</p>
+    <div class="stats">
+      <div class="stat"><div class="l">Account value</div><div class="v big num">${money(eq)}</div></div>
+      <div class="stat"><div class="l">Since start</div><div class="v num ${eq >= start ? 'up' : 'dn'}">${sMoney(eq - start)}</div></div>
+      <div class="stat"><div class="l">Closed trades</div><div class="v num">${pp.closed.length ? `${wins} of ${pp.closed.length} won` : 'None yet'}</div></div>
+      <div class="stat"><div class="l">Open now</div><div class="v num ${open >= 0 ? 'up' : 'dn'}">${pp.positions.length} ${pp.positions.length ? sMoney(open) : ''}</div></div>
+    </div>
+    ${equityCurve(pp.equity, start)}
+    <h3>Open positions</h3>${posHtml}
+    ${closed ? `<h3>Closed trades, ${sMoney(realized)} total</h3><table class="trades"><tbody>${closed}</tbody></table>` : ''}
+    ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}
+    ${url ? `<p class="lead" style="margin-top:14px"><a href="${url}" target="_blank" rel="noopener" style="color:var(--muted)">Reset the paper account</a> from the same page by picking reset.</p>` : ''}`;
+}
+
 function render() {
   const d = S.data; if (!d) return;
   const runs = d.runs || {}, today = etDay(d.generated_at);
@@ -309,6 +410,7 @@ function render() {
   (d.errors || []).forEach(e => b += `<div class="banner err">${esc(e)}</div>`);
   $('banners').innerHTML = b;
 
+  renderPaper(S.paper);
   drawMap();
   $('scans').innerHTML = Object.entries(d.scans).map(([k, s]) =>
     `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.tab}"><b class="num">${s.hits.length}</b><span>${({breakout: 'Breakout', pullback: 'Pullback', breakdown: 'Breakdown'})[k] || esc(s.label)}<br>${s.side}s</span></button>`).join('');
@@ -344,8 +446,9 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
     const r = await fetch('data/results.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     S.data = await r.json();
+    try { const pr = await fetch('data/paper.json?t=' + Date.now(), { cache: 'no-store' }); if (pr.ok) S.paper = await pr.json(); } catch (e) {}
   } catch (e) {
-    if (window.EMBEDDED_RESULTS) S.data = window.EMBEDDED_RESULTS;
+    if (window.EMBEDDED_RESULTS) { S.data = window.EMBEDDED_RESULTS; S.paper = window.EMBEDDED_PAPER; }
     else { $('sub').textContent = "Couldn't load the scan results. Refresh to try again."; return; }
   }
   render();

@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from . import config as C
 from . import contracts as K
+from . import paper
 from . import watch as W
 from .indicators import snapshot
 from .setups import SCANS
@@ -25,6 +26,7 @@ QUOTE_NOTES = {
     "close": "Quotes at the close — rechecked at 10 AM",
     "premarket": "Options aren't trading yet — prior-session quotes, rechecked at 10 AM",
     "open": "Live quotes (Yahoo, ~15 min delayed)",
+    "monitor": "Option quotes from the after-open check; prices and status are current",
 }
 
 
@@ -192,6 +194,24 @@ def run(provider, symbols, mode, now=None, prev=None):
     }
 
 
+def monitor(provider, prev, now):
+    """Hourly check between full scans: current price and status for each hit, nothing re-scanned."""
+    res = json.loads(json.dumps(prev))
+    syms = sorted({h["ticker"] for s in res["scans"].values() for h in s["hits"]})
+    live = provider.live_prices(syms)
+    for key, scan in res["scans"].items():
+        for h in scan["hits"]:
+            if h["ticker"] in live:
+                px, t = live[h["ticker"]]
+                h["live"] = {"price": round(px, 4), "time": t, "gap_pct": round((px / h["metrics"]["price"] - 1) * 100, 4)}
+                h["status"], h["status_note"] = W.status(key, h["metrics"], px)
+        scan["hits"].sort(key=lambda h: (W.ORDER.get(h.get("status"), 0), -h.get("liquid_contracts", 0), h["ticker"]))
+    res["mode"], res["generated_at"] = "monitor", now.isoformat()
+    res["runs"] = {**(res.get("runs") or {}), "monitor": now.isoformat()}
+    res["trade_date"], res["quotes_note"] = now.date().isoformat(), QUOTE_NOTES["monitor"]
+    return res
+
+
 def load_prev(path):
     try:
         with open(path) as f:
@@ -202,11 +222,13 @@ def load_prev(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["auto", "close", "premarket", "open"], default="auto")
+    ap.add_argument("--mode", choices=["auto", "close", "premarket", "open", "monitor"], default="auto")
     ap.add_argument("--scheduled", action="store_true",
                     help="cron run: skip outside time windows and repeat runs of the same mode today")
     ap.add_argument("--mock", action="store_true", help="use sample data, no network")
     ap.add_argument("--out", default=C.OUTPUT_PATH)
+    ap.add_argument("--paper-state", default=paper.STATE_PATH)
+    ap.add_argument("--paper-settings", default=paper.SETTINGS_PATH)
     a = ap.parse_args(argv)
 
     now = dt.datetime.now(ET)
@@ -223,11 +245,14 @@ def main(argv=None):
                 return
             mode = "close"  # manual run off-hours: use finished candles
 
-    if a.scheduled and prev:
-        last = (prev.get("runs") or {}).get(mode)
-        if last and dt.datetime.fromisoformat(last).astimezone(ET).date() == now.date():
-            print(f"{mode} already ran today at {last} — skipping.")
-            return
+    ran_today = lambda m: bool(prev) and (lambda r: bool(r) and dt.datetime.fromisoformat(r).astimezone(ET).date() == now.date())((prev.get("runs") or {}).get(m))
+    if a.scheduled and mode == "open" and ran_today("open"):
+        mode = "monitor"   # later runs in market hours check prices and paper positions
+    elif a.scheduled and mode != "monitor" and ran_today(mode):
+        print(f"{mode} already ran today — skipping.")
+        return
+    if mode == "monitor" and not prev:
+        mode = "open"      # nothing to monitor yet: do the full scan
 
     if a.mock:
         from .data import MockProvider
@@ -238,13 +263,21 @@ def main(argv=None):
         p = YahooProvider()
         symbols = list(dict.fromkeys(C.UNIVERSE))
 
-    result = clean(run(p, symbols, mode, now=now, prev=prev))
-    if not a.mock and result["scanned"] == 0:
-        sys.exit("No price data downloaded — Yahoo may be rate-limiting; keeping last results.")
+    if mode == "monitor":
+        result = clean(monitor(p, prev, now))
+    else:
+        result = clean(run(p, symbols, mode, now=now, prev=prev))
+        if not a.mock and result["scanned"] == 0:
+            sys.exit("No price data downloaded — Yahoo may be rate-limiting; keeping last results.")
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(result, f, separators=(",", ":"))
     print(f"Wrote {a.out}")
+
+    if mode != "premarket":
+        st = paper.step(p, result, mode, now, paper.load_settings(a.paper_settings), a.paper_state)
+        print(f"Paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
+              f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
 
 
 if __name__ == "__main__":

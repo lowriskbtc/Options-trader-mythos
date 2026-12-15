@@ -1,0 +1,270 @@
+"""Paper trading: simulated option trades on the scanner's setups. Never sends an order anywhere.
+
+Each run:
+  1. marks every open position from the option chain, and (in live-quote runs) closes
+     the ones that hit the target, the stop, the time limit or lost their setup
+  2. if paper trading is on, opens new positions on setups that just triggered
+  3. records equity and writes docs/data/paper.json
+
+Fills are conservative: buy at the ask, sell at the bid.
+"""
+import datetime as dt
+import json
+import math
+import os
+
+SETTINGS_PATH = "paper_settings.json"
+STATE_PATH = "docs/data/paper.json"
+FEE_PER_CONTRACT = 0.03   # regulatory fees per contract, each side (Robinhood charges no commission)
+
+DEFAULTS = {
+    "enabled": False,
+    "starting_cash": 10000,
+    "max_open_positions": 5,
+    "max_cost_per_trade": 500,      # dollars per entry; buys as many contracts as fit
+    "enter_on": ["triggered"],       # statuses that open a trade
+    "skip_earnings": True,           # no entries when earnings land before expiration
+    "take_profit_pct": 50,
+    "stop_loss_pct": 35,
+    "exit_dte": 2,                   # close when this many days or fewer are left
+    "exit_if_invalid": True,         # close when the setup turns invalid
+    "reentry_cooldown_days": 3,      # no new trade on a ticker closed this recently
+}
+
+LIVE_MODES = ("open", "monitor")     # runs with usable option quotes: entries and exits happen here
+
+
+def load_settings(path=SETTINGS_PATH):
+    s = dict(DEFAULTS)
+    try:
+        with open(path) as f:
+            s.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    return s
+
+
+def new_state(settings):
+    return {"cash": float(settings["starting_cash"]), "starting_cash": float(settings["starting_cash"]),
+            "next_id": 1, "positions": [], "closed": [], "equity": [], "events": []}
+
+
+def load_state(settings, path=STATE_PATH):
+    try:
+        with open(path) as f:
+            st = json.load(f)
+        if "positions" in st and "cash" in st:
+            return st
+    except (OSError, ValueError):
+        pass
+    return new_state(settings)
+
+
+def _num(x, default=0.0):
+    try:
+        x = float(x)
+        return default if math.isnan(x) else x
+    except (TypeError, ValueError):
+        return default
+
+
+def _quote(chain_df, symbol):
+    """bid, ask, last for one contract from a chain DataFrame, or None."""
+    if chain_df is None or chain_df.empty or "contractSymbol" not in chain_df:
+        return None
+    rows = chain_df[chain_df["contractSymbol"] == symbol]
+    if rows.empty:
+        return None
+    r = rows.iloc[0]
+    return {"bid": _num(r.get("bid")), "ask": _num(r.get("ask")), "last": _num(r.get("lastPrice"))}
+
+
+def _event(state, now, text):
+    state["events"].insert(0, {"t": now.isoformat(), "text": text})
+    del state["events"][200:]
+
+
+def _close(state, p, price, now, reason):
+    fee = FEE_PER_CONTRACT * p["qty"]
+    proceeds = price * 100 * p["qty"] - fee
+    cost = p["cost"]
+    pnl = proceeds - cost
+    state["cash"] += proceeds
+    state["positions"].remove(p)
+    done = {**p, "exit_price": round(price, 2), "exit_time": now.isoformat(), "reason": reason,
+            "pnl": round(pnl, 2), "pnl_pct": round(pnl / cost * 100, 1) if cost else 0.0}
+    for k in ("bid", "ask", "mark", "mark_time"):
+        done.pop(k, None)
+    state["closed"].insert(0, done)
+    _event(state, now, f"Sold {p['qty']} {p['label']} at ${price:.2f}: {reason}, "
+                       f"{'+' if pnl >= 0 else '−'}${abs(pnl):,.2f} ({'+' if pnl >= 0 else '−'}{abs(done['pnl_pct']):.1f}%)")
+
+
+def _hits(results):
+    """{ticker: (scan key, hit)} for the latest scan, first match wins."""
+    out = {}
+    for key, scan in (results.get("scans") or {}).items():
+        for h in scan.get("hits", []):
+            out.setdefault(h["ticker"], (key, scan.get("side"), h))
+    return out
+
+
+def _intrinsic(p, underlying):
+    if underlying is None:
+        return 0.0
+    return max(0.0, underlying - p["strike"]) if p["type"] == "call" else max(0.0, p["strike"] - underlying)
+
+
+def manage(state, settings, provider, results, mode, now, underlying):
+    """Mark open positions and close the ones that meet an exit rule."""
+    today = now.date()
+    hits = _hits(results)
+    chains = {}
+    for p in list(state["positions"]):
+        exp = dt.date.fromisoformat(p["expiry"])
+        und = underlying.get(p["ticker"])
+        if today > exp:   # expired without an exit: settle at intrinsic value
+            _close(state, p, _intrinsic(p, und if und is not None else p.get("underlying_last")), now, "expired")
+            continue
+        key = (p["ticker"], p["expiry"])
+        if key not in chains:
+            calls, puts = provider.chain(p["ticker"], p["expiry"])
+            chains[key] = {"call": calls, "put": puts}
+        q = _quote(chains[key][p["type"]], p["symbol"])
+        if und is not None:
+            p["underlying_last"] = round(und, 2)
+        if q:
+            live = q["bid"] > 0 and q["ask"] > 0
+            p["bid"], p["ask"] = q["bid"], q["ask"]
+            p["mark"] = round((q["bid"] + q["ask"]) / 2, 3) if live else (q["last"] or p.get("mark", p["entry_price"]))
+            p["mark_time"] = now.isoformat()
+            p["peak"] = max(p.get("peak", p["entry_price"]), p["mark"])
+        if mode not in LIVE_MODES or not q or q["bid"] <= 0:
+            continue
+        gain = (q["bid"] - p["entry_price"]) / p["entry_price"] * 100
+        dte = (exp - today).days
+        h = hits.get(p["ticker"])
+        reason = None
+        if gain >= settings["take_profit_pct"]:
+            reason = f"target +{settings['take_profit_pct']:g}% reached"
+        elif gain <= -settings["stop_loss_pct"]:
+            reason = f"stop −{settings['stop_loss_pct']:g}% hit"
+        elif dte <= settings["exit_dte"]:
+            reason = f"{dte} days to expiry"
+        elif settings["exit_if_invalid"] and h and h[2].get("status") == "invalid" and h[0] == p["scan"]:
+            reason = "setup turned invalid"
+        if reason:
+            _close(state, p, q["bid"], now, reason)
+
+
+def enter(state, settings, provider, results, mode, now):
+    """Open positions on setups whose status is in settings['enter_on']."""
+    if not settings["enabled"] or mode not in LIVE_MODES:
+        return
+    from . import contracts as K
+    held = {p["ticker"] for p in state["positions"]}
+    cool = now - dt.timedelta(days=settings["reentry_cooldown_days"])
+    held |= {c["ticker"] for c in state["closed"] if dt.datetime.fromisoformat(c["exit_time"]) > cool}
+    today = now.date()
+    for key, scan in (results.get("scans") or {}).items():
+        side = scan.get("side")
+        for h in scan.get("hits", []):
+            if len(state["positions"]) >= settings["max_open_positions"]:
+                return
+            t = h["ticker"]
+            if t in held or h.get("status") not in settings["enter_on"]:
+                continue
+            if settings["skip_earnings"] and h.get("earnings_before_exp"):
+                continue
+            # fresh quotes for the contracts this setup picked
+            best = None
+            price = (h.get("live") or {}).get("price") or h["metrics"]["price"]
+            for expiry in sorted({c["expiry"] for c in h.get("contracts", [])}):
+                calls, puts = provider.chain(t, expiry)
+                df = calls if side == "call" else puts
+                if df is None or df.empty:
+                    continue
+                exp = dt.date.fromisoformat(expiry)
+                strikes = K.pick_strikes(df["strike"].tolist(), price, side)
+                for c in K.evaluate(df, strikes, side, expiry, (exp - today).days, None, exp):
+                    if c["passes"] and (best is None or c["spread_pct"] < best["spread_pct"]):
+                        best = c
+            if not best:
+                continue
+            ask = best["ask"]
+            qty = int(settings["max_cost_per_trade"] // (ask * 100 + FEE_PER_CONTRACT)) if ask > 0 else 0
+            cost = qty * (ask * 100 + FEE_PER_CONTRACT)
+            if qty < 1 or cost > state["cash"]:
+                continue
+            label = f"{t} ${best['strike']:g} {side} {best['expiry'][5:].replace('-', '/')}"
+            p = {"id": state["next_id"], "ticker": t, "scan": key, "type": side, "symbol": best["symbol"],
+                 "strike": best["strike"], "expiry": best["expiry"], "qty": qty, "label": label,
+                 "entry_price": ask, "entry_time": now.isoformat(), "entry_underlying": round(price, 2),
+                 "cost": round(cost, 2), "bid": best["bid"], "ask": ask, "mark": best["mid"], "mark_time": now.isoformat(),
+                 "peak": ask, "underlying_last": round(price, 2)}
+            state["next_id"] += 1
+            state["cash"] -= cost
+            state["positions"].append(p)
+            held.add(t)
+            _event(state, now, f"Bought {qty} {label} at ${ask:.2f} (${cost:,.2f}), {key} setup triggered at ${price:.2f}")
+
+
+def equity(state):
+    return state["cash"] + sum(p.get("mark", p["entry_price"]) * 100 * p["qty"] for p in state["positions"])
+
+
+def step(provider, results, mode, now, settings=None, state_path=STATE_PATH):
+    settings = settings or load_settings()
+    state = load_state(settings, state_path)
+    if not settings["enabled"] and not state["positions"] and not state["closed"]:
+        state["settings"] = settings
+        _write(state, state_path)
+        return state
+    tickers = sorted({p["ticker"] for p in state["positions"]})
+    underlying = {s: v[0] for s, v in (provider.live_prices(tickers) if tickers else {}).items()}
+    for h in _hits(results).values():
+        lp = (h[2].get("live") or {}).get("price")
+        if lp:
+            underlying.setdefault(h[2]["ticker"], lp)
+    manage(state, settings, provider, results, mode, now, underlying)
+    enter(state, settings, provider, results, mode, now)
+    eq = round(equity(state), 2)
+    if not state["equity"] or state["equity"][-1]["equity"] != eq or mode in LIVE_MODES:
+        state["equity"].append({"t": now.isoformat(), "equity": eq})
+        del state["equity"][:-500]
+    state["settings"] = settings
+    state["updated_at"] = now.isoformat()
+    state["mode"] = mode
+    _write(state, state_path)
+    return state
+
+
+def _write(state, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(state, f, separators=(",", ":"))
+
+
+def toggle(action, settings_path=SETTINGS_PATH, state_path=STATE_PATH):
+    """on / off / reset, from the paper workflow."""
+    s = load_settings(settings_path)
+    if action in ("on", "off"):
+        s["enabled"] = action == "on"
+    with open(settings_path, "w") as f:
+        json.dump(s, f, indent=2)
+        f.write("\n")
+    if action == "reset":
+        st = new_state(s)
+        st["settings"] = s
+        _write(st, state_path)
+    elif os.path.exists(state_path):
+        st = load_state(s, state_path)
+        st["settings"] = s
+        _event(st, dt.datetime.now(dt.timezone.utc), "Paper trading turned " + action)
+        _write(st, state_path)
+    print(f"paper trading: {action} (enabled={s['enabled']})")
+
+
+if __name__ == "__main__":
+    import sys
+    toggle(sys.argv[1] if len(sys.argv) > 1 else "status")

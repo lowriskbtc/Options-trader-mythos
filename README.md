@@ -31,6 +31,7 @@ open interest > 500, spread < 10% of mid. If earnings fall before expiration, th
 | ~4:20 PM | **After close** | Runs the 3 setups on finished daily candles and builds the next day's watchlist. Contract quotes are as of the close. |
 | ~9:05 AM | **Pre-market** | Checks each watchlist stock's pre-market price and gap vs. the close, then sets a status. |
 | ~10:05 AM | **After open** | Re-checks status at the current price and pulls live option quotes, so spreads have settled after the open. |
+| hourly to ~3:35 PM | **Hourly check** | Updates current prices and statuses and manages paper positions. It doesn't re-run the scans. |
 
 Setups are always judged on **finished candles**. Today's half-formed candle never counts, because it would understate volume and skew RSI.
 
@@ -42,6 +43,22 @@ Status on each card:
 
 GitHub cron runs in UTC, so each run is scheduled twice to cover both EST and EDT. The scanner skips the copy that lands outside its time window, and it skips repeats of the same run on the same day.
 GitHub may start scheduled runs a few minutes late. To run one by hand, use the **Run scan ↗** button on the dashboard, then **Run workflow**. You can pick a mode there, or leave it on *auto*.
+
+## Paper trading (simulated, no real orders)
+
+Turn it on or off from GitHub: **Actions → paper → Run workflow**, then pick `on`, `off` or `reset`. The dashboard's "Turn on / Turn off" button opens that page.
+
+While it's on, the scanner does the following:
+- **Buys** when a setup's status turns *Triggered* during market hours. It takes the liquid 7–14 DTE contract with the tightest spread and fills at the **ask**. Each trade costs up to $500, with at most 5 positions open, one per ticker. It skips setups with earnings before expiration and doesn't re-buy a ticker within 3 days of selling it.
+- **Checks** open positions on every run during market hours (~10 AM, then hourly until ~3:35 PM ET), marking them at the mid.
+- **Sells** at the **bid** in four cases: +50% (target), −35% (stop), 2 days before expiration, or when its setup turns *Invalid*. A position that expires without being sold settles at its intrinsic value.
+- **Logs** every fill, exit, the account value over time and the P&L to `docs/data/paper.json`, which the dashboard shows.
+
+Turning it **off** stops new trades. Positions that are already open keep being checked until they close. **Reset** clears the account back to $10,000.
+
+To change any of these rules, edit `paper_settings.json` (starting cash, cost per trade, number of positions, target, stop, days-before-expiry exit, statuses that trigger a buy).
+
+The results are only as good as Yahoo's quotes: they are delayed about 15 minutes, and its bids and asks can be stale or zero. Real fills would differ.
 
 ## Tuning
 
