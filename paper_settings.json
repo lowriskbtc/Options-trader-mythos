@@ -1,5 +1,5 @@
 {
-  "enabled": false,
+  "enabled": true,
   "starting_cash": 10000,
   "max_open_positions": 5,
   "max_cost_per_trade": 500,
