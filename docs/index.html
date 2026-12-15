@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e11">
+<title>Setup Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0e11; --panel:#12161b; --panel2:#171c22; --line:#232a32; --text:#e6e9ec;
+    --dim:#8a949e; --faint:#5b646d; --green:#2fd27a; --green-bg:rgba(47,210,122,.12);
+    --red:#ff5a5f; --red-bg:rgba(255,90,95,.12); --amber:#ffb547; --amber-bg:rgba(255,181,71,.13);
+    --blue:#5aa9ff; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace; --sans:'IBM Plex Sans',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--text);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .wrap{max-width:720px;margin:0 auto;padding:16px 14px 48px}
+  header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+  h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
+  h1 span{color:var(--green)}
+  .status{font:12px/1.5 var(--mono);color:var(--dim);margin-top:4px}
+  .status b{color:var(--text);font-weight:500}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:1px}
+  .dot.stale{background:var(--amber)}
+  .btn{flex:none;font:600 12px var(--sans);color:var(--text);background:var(--panel2);border:1px solid var(--line);
+       border-radius:8px;padding:8px 11px;text-decoration:none;white-space:nowrap}
+  .btn:active{transform:translateY(1px)}
+  .banner{background:var(--amber-bg);color:var(--amber);border:1px solid rgba(255,181,71,.3);border-radius:10px;
+          padding:10px 12px;font-size:13px;line-height:1.45;margin-bottom:14px}
+  .banner.err{background:var(--red-bg);color:var(--red);border-color:rgba(255,90,95,.3)}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--panel);border:1px solid var(--line);
+        border-radius:12px;padding:4px;position:sticky;top:0;z-index:5;margin-bottom:10px}
+  .tab{border:0;background:none;color:var(--dim);border-radius:9px;padding:9px 4px 8px;cursor:pointer;font-family:var(--sans)}
+  .tab .t{display:block;font-size:13px;font-weight:600}
+  .tab .s{display:block;font:500 11px var(--mono);margin-top:2px}
+  .tab.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+  .tab.on.call .s{color:var(--green)} .tab.on.put .s{color:var(--red)}
+  .toggles{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .chipbtn{font:500 12px var(--sans);color:var(--dim);background:none;border:1px solid var(--line);border-radius:999px;padding:6px 11px;cursor:pointer}
+  .chipbtn.on{color:var(--text);border-color:var(--faint);background:var(--panel2)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+  .top{display:flex;align-items:center;justify-content:space-between;padding:13px 14px 10px;cursor:pointer;gap:10px}
+  .tk{font:600 18px var(--mono);letter-spacing:.01em}
+  .side{font:600 10px var(--mono);padding:3px 6px;border-radius:5px;margin-left:8px;vertical-align:3px;letter-spacing:.06em}
+  .side.call{color:var(--green);background:var(--green-bg)} .side.put{color:var(--red);background:var(--red-bg)}
+  .px{text-align:right;font:500 15px var(--mono)}
+  .chg{font-size:12px} .up{color:var(--green)} .dn{color:var(--red)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .stat{padding:8px 10px;border-right:1px solid var(--line)} .stat:last-child{border-right:0}
+  .stat .l{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
+  .stat .v{font:500 13px var(--mono);margin-top:2px}
+  .flags{display:flex;gap:6px;flex-wrap:wrap;padding:9px 14px 0}
+  .flag{font:600 11px var(--sans);padding:4px 8px;border-radius:6px}
+  .flag.earn{color:var(--amber);background:var(--amber-bg)}
+  .flag.none{color:var(--faint);background:var(--panel2)}
+  table{width:100%;border-collapse:collapse;font:12px var(--mono)}
+  .ct{padding:6px 6px 10px}
+  th{font:500 10px var(--sans);color:var(--faint);text-transform:uppercase;letter-spacing:.05em;text-align:right;padding:7px 8px 5px}
+  th:first-child,td:first-child{text-align:left}
+  td{padding:7px 8px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+  tr.fail td{color:var(--faint)}
+  tr.fail td.why{color:var(--faint);font:11px var(--sans);text-align:left;white-space:normal;border-top:0;padding-top:0}
+  .ok{color:var(--green)}
+  .copy{cursor:pointer;border-bottom:1px dashed var(--faint)}
+  .more{display:none;padding:4px 14px 14px;border-top:1px solid var(--line)}
+  .card.open .more{display:block}
+  .checks{list-style:none;margin:10px 0 12px;display:grid;gap:5px}
+  .checks li{font-size:13px;color:var(--dim)} .checks li::before{content:"✓ ";color:var(--green);font-weight:700}
+  .checks li.x::before{content:"✕ ";color:var(--red)}
+  .links{display:flex;gap:8px}
+  .links a{font:600 12px var(--sans);color:var(--blue);text-decoration:none}
+  .empty{text-align:center;color:var(--dim);padding:40px 16px;border:1px dashed var(--line);border-radius:14px;font-size:14px;line-height:1.5}
+  details{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  summary{cursor:pointer;font-weight:600;font-size:14px}
+  .crit h4{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 4px}
+  .crit ul{padding-left:18px;color:var(--dim);font-size:13px;line-height:1.6}
+  footer{color:var(--faint);font-size:11px;line-height:1.5;margin-top:16px;text-align:center}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);
+         font:600 13px var(--sans);padding:9px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  @media (max-width:380px){ .stat{padding:7px 7px} .stat .v{font-size:12px} td,th{padding-left:5px;padding-right:5px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Setup <span>Scanner</span></h1>
+      <div class="status" id="status">Loading…</div>
+    </div>
+    <a class="btn" id="runBtn" href="#" target="_blank" rel="noopener">Run scan ↗</a>
+  </header>
+  <div id="banners"></div>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="toggles">
+    <button class="chipbtn" id="tLiquid">Liquid contracts only</button>
+    <button class="chipbtn" id="tEarn">Hide earnings plays</button>
+  </div>
+  <main id="list"></main>
+  <details><summary>Scan rules</summary><div class="crit" id="crit"></div></details>
+  <footer>Scan results only — no orders are placed. Check live quotes in Robinhood before trading.</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const S = { data:null, tab: localStorage.getItem('tab') || 'breakout',
+            liquid: localStorage.getItem('liquid') === '1', noEarn: localStorage.getItem('noEarn') === '1' };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const n = (v, d=2) => v == null ? '—' : Number(v).toFixed(d);
+const vol = v => v == null ? '—' : v >= 1e6 ? (v/1e6).toFixed(1)+'M' : (v/1e3).toFixed(0)+'K';
+const mmdd = s => { const [y,m,d] = s.split('-'); return `${+m}/${+d}`; };
+function store(k,v){ try{ localStorage.setItem(k,v) }catch(e){} }
+
+// "Run scan" goes to this repo's workflow page (works on <user>.github.io/<repo>/)
+(function(){
+  const host = location.hostname, path = location.pathname.split('/').filter(Boolean);
+  if (host.endsWith('github.io') && path.length) {
+    const user = host.split('.')[0];
+    $('runBtn').href = `https://github.com/${user}/${path[0]}/actions/workflows/scan.yml`;
+  } else $('runBtn').style.display = 'none';
+})();
+
+function ago(iso){
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + 'm ago';
+  const h = Math.round(m/60); return h < 48 ? h + 'h ago' : Math.round(h/24) + 'd ago';
+}
+
+function stats(key, m){
+  if (key === 'breakout') return [['RSI', n(m.rsi,1)], ['To 20d hi', n(m.dist_high_pct,1)+'%'], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Squeeze', n(m.bb_rank,0)]];
+  if (key === 'breakdown') return [['RSI', n(m.rsi,1)], ['To 20d lo', n(m.dist_low_pct,1)+'%'], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Squeeze', n(m.bb_rank,0)]];
+  return [['RSI', n(m.rsi,1)], ['vs 20d MA', (m.dist_sma20_pct>0?'+':'')+n(m.dist_sma20_pct,1)+'%'], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Avg vol', vol(m.avg_volume)]];
+}
+
+function card(key, side, h){
+  const m = h.metrics, up = m.change_pct >= 0;
+  const flags = [];
+  if (h.earnings_before_exp) flags.push(`<span class="flag earn">⚠ Earnings ${h.earnings_date ? mmdd(h.earnings_date) : ''} before expiry</span>`);
+  if (!h.liquid_contracts) flags.push(`<span class="flag none">No contracts pass liquidity</span>`);
+  let rows = h.contracts.map(c => `
+    <tr class="${c.passes ? '' : 'fail'}">
+      <td><span class="copy" data-sym="${esc(c.symbol)}">$${n(c.strike, c.strike % 1 ? 1 : 0)} ${side === 'call' ? 'C' : 'P'}</span></td>
+      <td>${mmdd(c.expiry)} <span style="color:var(--faint)">${c.dte}d</span></td>
+      <td>${n(c.bid)}×${n(c.ask)}</td>
+      <td class="${c.passes ? 'ok' : ''}">${c.spread_pct == null ? '—' : n(c.spread_pct,1)+'%'}</td>
+      <td>${c.open_interest.toLocaleString()}</td>
+    </tr>${c.passes ? '' : `<tr class="fail"><td class="why" colspan="5">${esc(c.fail_reasons.join(' · '))}</td></tr>`}`).join('');
+  if (!rows) rows = `<tr><td colspan="5" style="color:var(--faint)">No 7–14 DTE expiration listed</td></tr>`;
+  return `
+  <article class="card">
+    <div class="top" data-toggle>
+      <div><span class="tk">${esc(h.ticker)}</span><span class="side ${side}">${side.toUpperCase()}S</span></div>
+      <div class="px">$${n(m.price)}<div class="chg ${up?'up':'dn'}">${up?'+':''}${n(m.change_pct)}%</div></div>
+    </div>
+    <div class="stats">${stats(key, m).map(([l,v]) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
+    ${flags.length ? `<div class="flags">${flags.join('')}</div>` : ''}
+    <div class="ct"><table>
+      <thead><tr><th>Strike</th><th>Exp</th><th>Bid×Ask</th><th>Sprd</th><th>OI</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="more">
+      <ul class="checks">${h.checks.map(c => `<li class="${c.ok?'':'x'}">${esc(c.label)}</li>`).join('')}
+        <li>50-day MA $${n(m.sma50)} · 20-day MA $${n(m.sma20)}</li></ul>
+      <div class="links">
+        <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(h.ticker)}" target="_blank" rel="noopener">Chart ↗</a>
+        <a href="https://robinhood.com/stocks/${encodeURIComponent(h.ticker)}" target="_blank" rel="noopener">Robinhood ↗</a>
+      </div>
+    </div>
+  </article>`;
+}
+
+function render(){
+  const d = S.data; if (!d) return;
+  const t = new Date(d.generated_at);
+  const stale = (Date.now() - t) > 6*3600e3;
+  $('status').innerHTML = `<span class="dot ${stale?'stale':''}"></span><b>${t.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})} ET</b> · ${ago(d.generated_at)} · ${d.scanned}/${d.universe_size} scanned`;
+
+  let b = '';
+  if (d.sample) b += `<div class="banner">Sample data — these are fake tickers. Real results appear after the first scheduled or manual scan runs.</div>`;
+  (d.errors || []).forEach(e => b += `<div class="banner err">${esc(e)}</div>`);
+  $('banners').innerHTML = b;
+
+  $('tabs').innerHTML = Object.entries(d.scans).map(([k, s]) =>
+    `<button class="tab ${s.side} ${k===S.tab?'on':''}" data-tab="${k}"><span class="t">${esc(s.label)}</span><span class="s">${s.hits.length} ${s.side}s</span></button>`).join('');
+
+  $('tLiquid').classList.toggle('on', S.liquid);
+  $('tEarn').classList.toggle('on', S.noEarn);
+
+  const scan = d.scans[S.tab] || Object.values(d.scans)[0];
+  let hits = scan.hits;
+  if (S.liquid) hits = hits.filter(h => h.liquid_contracts > 0);
+  if (S.noEarn) hits = hits.filter(h => !h.earnings_before_exp);
+  $('list').innerHTML = hits.length ? hits.map(h => card(S.tab, scan.side, h)).join('')
+    : `<div class="empty">No ${esc(scan.label.toLowerCase())} setups${scan.hits.length ? ' match these toggles' : ' right now'}.<br>Next scan runs automatically on weekdays.</div>`;
+
+  const c = d.criteria, label = {base:'All scans', breakout:'Pre-breakout · calls', pullback:'Pullback · calls', breakdown:'Pre-breakdown · puts', contracts:'Contracts'};
+  $('crit').innerHTML = Object.keys(label).map(k => `<h4>${label[k]}</h4><ul>${c[k].map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')
+    + `<h4>Data</h4><ul><li>${esc(d.data_source)}</li></ul>`;
+}
+
+document.addEventListener('click', e => {
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { S.tab = tab.dataset.tab; store('tab', S.tab); render(); window.scrollTo({top:0}); return; }
+  const tg = e.target.closest('[data-toggle]');
+  if (tg) { tg.parentElement.classList.toggle('open'); return; }
+  const cp = e.target.closest('[data-sym]');
+  if (cp) { navigator.clipboard?.writeText(cp.dataset.sym).then(() => toast('Copied ' + cp.dataset.sym)).catch(()=>{}); }
+});
+$('tLiquid').onclick = () => { S.liquid = !S.liquid; store('liquid', S.liquid?'1':'0'); render(); };
+$('tEarn').onclick = () => { S.noEarn = !S.noEarn; store('noEarn', S.noEarn?'1':'0'); render(); };
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1400); }
+
+async function load(){
+  try {
+    const r = await fetch('data/results.json?t=' + Date.now(), {cache:'no-store'});
+    S.data = await r.json(); render();
+  } catch (e) {
+    if (window.EMBEDDED_RESULTS) { S.data = window.EMBEDDED_RESULTS; render(); }
+    else $('status').textContent = 'Could not load results.json';
+  }
+}
+load();
+setInterval(() => S.data && render(), 60000);
+</script>
+</body>
+</html>
