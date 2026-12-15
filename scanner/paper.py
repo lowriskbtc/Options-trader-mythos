@@ -201,7 +201,7 @@ def enter(state, settings, provider, results, mode, now):
                  "strike": best["strike"], "expiry": best["expiry"], "qty": qty, "label": label,
                  "entry_price": ask, "entry_time": now.isoformat(), "entry_underlying": round(price, 2),
                  "cost": round(cost, 2), "bid": best["bid"], "ask": ask, "mark": best["mid"], "mark_time": now.isoformat(),
-                 "peak": ask, "underlying_last": round(price, 2)}
+                 "peak": ask, "underlying_last": round(price, 2), "why": h.get("insight")}
             state["next_id"] += 1
             state["cash"] -= cost
             state["positions"].append(p)

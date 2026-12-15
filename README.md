@@ -60,6 +60,13 @@ To change any of these rules, edit `paper_settings.json` (starting cash, cost pe
 
 The results are only as good as Yahoo's quotes: they are delayed about 15 minutes, and its bids and asks can be stale or zero. Real fills would differ.
 
+## Setup reads
+
+Every setup gets a short plain-English read on the dashboard: where price sits against its trigger, what would trigger it or cancel it, and whether its contracts are liquid enough to trade. Paper trades save the read from the moment they were bought.
+
+- **Built in (free):** the scanner writes the reads from the numbers on every run.
+- **Written by Claude (optional):** add a repository secret named `ANTHROPIC_API_KEY` (**Settings → Secrets and variables → Actions → New repository secret**) holding an API key from console.anthropic.com. Each run then sends the setups' numbers to Claude (`claude-haiku-5-5`, about a fraction of a cent per run), and the cards say "Claude's read". If the call fails, the scanner falls back to the built-in reads. The reads describe the setup and never recommend a trade.
+
 ## Tuning
 
 All numbers live in `scanner/config.py`: thresholds, the ticker universe and the contract filters. Edit, commit, and the next run uses them.

@@ -45,6 +45,7 @@ jobs:
 
       - name: Run scan
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODE: ${{ github.event.inputs.mode || 'auto' }}
           SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
         run: python -m scanner.run --mode "$MODE" $SCHEDULED

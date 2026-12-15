@@ -103,6 +103,8 @@
   .st-gapped b{color:var(--amber)} .st-invalid b{color:var(--faint)}
   .chg{text-align:right;font-size:14px}
   .up{color:var(--call)} .dn{color:var(--put)}
+  .read{margin:10px 16px 0;padding:10px 12px;border-left:3px solid var(--level);background:var(--level-soft);border-radius:0 var(--r-sm) var(--r-sm) 0;font-size:14px;line-height:1.45}
+  .read b{display:block;font-size:12px;color:var(--level);font-weight:700;margin-bottom:2px}
   .earn{margin:8px 16px 0;padding:8px 12px;border-radius:var(--r-sm);background:var(--amber-soft);color:var(--amber);font-size:13px;font-weight:600}
   .chart{display:block;width:100%;height:auto;margin-top:6px}
   .chart text{font-size:11px;fill:var(--faint)}
@@ -310,9 +312,10 @@ function hitCard(key, side, h) {
     <div class="hit-top">
       <div class="tk">${esc(h.ticker)}</div>
       <div class="px num">$${fmt(px)}</div>
-      <div class="state st-${st} ${side}"><b>${STATUS[st]}</b>${h.status_note ? '. ' + esc(h.status_note) : ''}</div>
+      <div class="state st-${st} ${side}"><b>${STATUS[st]}</b>${h.status_note && !h.insight ? '. ' + esc(h.status_note) : ''}</div>
       <div class="chg num ${chg >= 0 ? 'up' : 'dn'}">${signed(chg)} vs close</div>
     </div>
+    ${h.insight ? `<div class="read"><b>${h.insight_by === 'claude' ? "Claude's read" : 'Quick read'}</b>${esc(h.insight)}</div>` : ''}
     ${h.earnings_before_exp ? `<div class="earn">Earnings ${h.earnings_date ? 'on ' + mmdd(h.earnings_date) + ' ' : ''}before these contracts expire</div>` : ''}
     ${priceChart(key, side, h)}
     ${h.history ? `<div class="key"><span><s style="color:var(--ink)"></s>Close</span><span><s style="color:var(--faint);border-top-style:dashed"></s>20-day MA</span><span><s style="color:var(--faint);border-top-style:dotted"></s>50-day MA</span><span><s style="color:var(--level)"></s>${level(key, h).label}</span></div>` : ''}
@@ -377,6 +380,7 @@ function renderPaper(pp) {
     const dte = Math.round((new Date(p.expiry + 'T16:00:00-05:00') - today) / 864e5);
     return `<div class="pos"><div class="pos-top"><b>${esc(p.qty)} × ${esc(p.label)}</b><span class="pl num ${pl >= 0 ? 'up' : 'dn'}">${sMoney(pl)}</span>
       <small>Bought ${money(p.entry_price)} on ${mmdd(p.entry_time.slice(0, 10))}, now ${money(p.mark ?? p.entry_price)}. ${dte} days left</small><small class="num ${pl >= 0 ? 'up' : 'dn'}" style="text-align:right">${signed(pct)}</small></div>
+      ${p.why ? `<small style="display:block;margin-top:6px;color:var(--muted)">Why bought: ${esc(p.why)}</small>` : ''}
       ${stopTarget(p, set)}</div>`;
   }).join('') || `<p class="lead">No open positions. ${on ? 'The next triggered setup with a liquid contract will be bought.' : 'Turn paper trading on to start.'}</p>`;
   const closed = pp.closed.slice(0, 12).map(c => `<tr><td>${esc(c.qty)} × ${esc(c.label)}<br><span style="color:var(--faint)">${esc(c.reason)}, ${mmdd(c.exit_time.slice(0, 10))}</span></td>

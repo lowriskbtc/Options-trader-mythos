@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from . import config as C
 from . import contracts as K
 from . import paper
+from . import insights
 from . import watch as W
 from .indicators import snapshot
 from .setups import SCANS
@@ -269,10 +270,11 @@ def main(argv=None):
         result = clean(run(p, symbols, mode, now=now, prev=prev))
         if not a.mock and result["scanned"] == 0:
             sys.exit("No price data downloaded — Yahoo may be rate-limiting; keeping last results.")
+    insights.add(result)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(result, f, separators=(",", ":"))
-    print(f"Wrote {a.out}")
+    print(f"Wrote {a.out} (reads by {result.get('insights_by')})")
 
     if mode != "premarket":
         st = paper.step(p, result, mode, now, paper.load_settings(a.paper_settings), a.paper_state)
