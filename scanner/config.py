@@ -91,4 +91,21 @@ CONTRACTS = {
     "weekly_window_days": 15,
 }
 
+# Run modes (times are US Eastern). The schedule fires a few times a day and
+# each run picks its mode from the clock:
+#   close     – after 4:05 PM: setups on finished candles -> tomorrow's watchlist
+#   premarket – 8:45-9:30 AM: gap check on the watchlist vs. last close
+#   open      – 9:45 AM-4 PM: status at current price + live option quotes
+MODE_WINDOWS = {
+    "premarket": ("08:45", "09:30"),
+    "open": ("09:45", "16:00"),
+    "close": ("16:05", "23:59"),
+}
+
+# Status rules for the watchlist once price moves
+WATCH = {
+    # Past the trigger level by more than this -> "gapped past" (chasing)
+    "max_chase_pct": 2.0,
+}
+
 OUTPUT_PATH = "docs/data/results.json"

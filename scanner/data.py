@@ -46,6 +46,26 @@ class YahooProvider:
             time.sleep(1)
         return out
 
+    def live_prices(self, symbols):
+        """Latest trade incl. pre-market: {sym: (price, iso_time)}."""
+        out = {}
+        if not symbols:
+            return out
+        df = self._retry(lambda: self.yf.download(
+            symbols, period="2d", interval="5m", prepost=True, group_by="ticker",
+            auto_adjust=False, threads=True, progress=False))
+        if df is None or df.empty:
+            return out
+        for s in symbols:
+            try:
+                sub = df[s] if isinstance(df.columns, pd.MultiIndex) else df
+                sub = sub.dropna(subset=["Close"])
+                if len(sub):
+                    out[s] = (float(sub["Close"].iloc[-1]), pd.Timestamp(sub.index[-1]).isoformat())
+            except KeyError:
+                pass
+        return out
+
     def expirations(self, sym):
         return list(self._retry(lambda: self._t(sym).options) or [])
 
@@ -117,6 +137,12 @@ class MockProvider:
 
     def bars(self, symbols, **_):
         return {s: self._bars[s] for s in symbols if s in self._bars}
+
+    def live_prices(self, symbols):
+        r = np.random.default_rng(11)
+        now = pd.Timestamp.now(tz="America/New_York").isoformat()
+        return {s: (float(self._bars[s]["Close"].iloc[-1] * (1 + r.normal(0, 0.015))), now)
+                for s in symbols if s in self._bars}
 
     def expirations(self, sym):
         # Fridays over the next ~6 weeks

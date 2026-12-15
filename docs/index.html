@@ -79,6 +79,23 @@
   .crit h4{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 4px}
   .crit ul{padding-left:18px;color:var(--dim);font-size:13px;line-height:1.6}
   footer{color:var(--faint);font-size:11px;line-height:1.5;margin-top:16px;text-align:center}
+  .runs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
+  .run{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .run .l{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
+  .run .v{font:500 12px var(--mono);color:var(--dim);margin-top:2px}
+  .run.cur{border-color:var(--faint);background:var(--panel2)} .run.cur .v{color:var(--text)}
+  .run.cur .l{color:var(--green)}
+  .for{font-size:13px;color:var(--dim);margin:-4px 0 12px}
+  .for b{color:var(--text);font-weight:600}
+  .pill{font:600 11px var(--sans);padding:3px 8px;border-radius:999px;margin-left:8px;vertical-align:3px}
+  .pill.ready{color:var(--blue);background:rgba(90,169,255,.13)}
+  .pill.triggered.call{color:var(--green);background:var(--green-bg)} .pill.triggered.put{color:var(--red);background:var(--red-bg)}
+  .pill.gapped{color:var(--amber);background:var(--amber-bg)}
+  .pill.invalid{color:var(--faint);background:var(--panel2)}
+  .card.dim{opacity:.62}
+  .note{padding:0 14px 11px;font-size:13px;color:var(--dim);line-height:1.4}
+  .note b{font:500 13px var(--mono);color:var(--text)}
+  .qnote{font:11px var(--sans);color:var(--faint);padding:4px 8px 0}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);
          font:600 13px var(--sans);padding:9px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.show{opacity:1}
@@ -95,8 +112,11 @@
     <a class="btn" id="runBtn" href="#" target="_blank" rel="noopener">Run scan ↗</a>
   </header>
   <div id="banners"></div>
+  <div class="runs" id="runs"></div>
+  <div class="for" id="for"></div>
   <nav class="tabs" id="tabs"></nav>
   <div class="toggles">
+    <button class="chipbtn" id="tAct">Actionable only</button>
     <button class="chipbtn" id="tLiquid">Liquid contracts only</button>
     <button class="chipbtn" id="tEarn">Hide earnings plays</button>
   </div>
@@ -108,7 +128,12 @@
 
 <script>
 const S = { data:null, tab: localStorage.getItem('tab') || 'breakout',
-            liquid: localStorage.getItem('liquid') === '1', noEarn: localStorage.getItem('noEarn') === '1' };
+            liquid: localStorage.getItem('liquid') === '1', noEarn: localStorage.getItem('noEarn') === '1',
+            act: localStorage.getItem('act') === '1' };
+const STATUS = {ready:'Ready', triggered:'Triggered', gapped:'Gapped past', invalid:'Invalid'};
+const etTime = iso => new Date(iso).toLocaleTimeString([], {hour:'numeric', minute:'2-digit', timeZone:'America/New_York'});
+const etDay = iso => new Date(iso).toLocaleDateString('en-US', {timeZone:'America/New_York'});
+const longDate = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d).toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'}); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const n = (v, d=2) => v == null ? '—' : Number(v).toFixed(d);
@@ -131,14 +156,21 @@ function ago(iso){
   const h = Math.round(m/60); return h < 48 ? h + 'h ago' : Math.round(h/24) + 'd ago';
 }
 
-function stats(key, m){
-  if (key === 'breakout') return [['RSI', n(m.rsi,1)], ['To 20d hi', n(m.dist_high_pct,1)+'%'], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Squeeze', n(m.bb_rank,0)]];
-  if (key === 'breakdown') return [['RSI', n(m.rsi,1)], ['To 20d lo', n(m.dist_low_pct,1)+'%'], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Squeeze', n(m.bb_rank,0)]];
-  return [['RSI', n(m.rsi,1)], ['vs 20d MA', (m.dist_sma20_pct>0?'+':'')+n(m.dist_sma20_pct,1)+'%'], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Avg vol', vol(m.avg_volume)]];
+// Levels are measured from the current price; RSI/volume/squeeze are from the setup close.
+function stats(key, m, px){
+  const sgn = v => (v > 0 ? '+' : '') + n(v,1) + '%';
+  const hi = m.next_high20 ?? m.high20, lo = m.next_low20 ?? m.low20;
+  if (key === 'breakout') return [['RSI', n(m.rsi,1)], ['To 20d hi', sgn((hi - px) / hi * 100)], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Squeeze', n(m.bb_rank,0)]];
+  if (key === 'breakdown') return [['RSI', n(m.rsi,1)], ['To 20d lo', sgn((px - lo) / lo * 100)], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Squeeze', n(m.bb_rank,0)]];
+  return [['RSI', n(m.rsi,1)], ['vs 20d MA', sgn((px / m.sma20 - 1) * 100)], ['Vol 5/20', n(m.vol_ratio,2)+'×'], ['Avg vol', vol(m.avg_volume)]];
 }
 
-function card(key, side, h){
-  const m = h.metrics, up = m.change_pct >= 0;
+function card(key, side, h, mode){
+  const m = h.metrics, st = h.status || 'ready', lv = h.live || {};
+  const px = lv.price ?? m.price;
+  const chg = lv.gap_pct != null ? lv.gap_pct : m.change_pct;
+  const up = chg >= 0;
+  const chgLabel = lv.gap_pct != null ? (mode === 'premarket' ? ' pre' : ' vs close') : '';
   const flags = [];
   if (h.earnings_before_exp) flags.push(`<span class="flag earn">⚠ Earnings ${h.earnings_date ? mmdd(h.earnings_date) : ''} before expiry</span>`);
   if (!h.liquid_contracts) flags.push(`<span class="flag none">No contracts pass liquidity</span>`);
@@ -152,14 +184,15 @@ function card(key, side, h){
     </tr>${c.passes ? '' : `<tr class="fail"><td class="why" colspan="5">${esc(c.fail_reasons.join(' · '))}</td></tr>`}`).join('');
   if (!rows) rows = `<tr><td colspan="5" style="color:var(--faint)">No 7–14 DTE expiration listed</td></tr>`;
   return `
-  <article class="card">
+  <article class="card ${st === 'gapped' || st === 'invalid' ? 'dim' : ''}">
     <div class="top" data-toggle>
-      <div><span class="tk">${esc(h.ticker)}</span><span class="side ${side}">${side.toUpperCase()}S</span></div>
-      <div class="px">$${n(m.price)}<div class="chg ${up?'up':'dn'}">${up?'+':''}${n(m.change_pct)}%</div></div>
+      <div><span class="tk">${esc(h.ticker)}</span><span class="side ${side}">${side.toUpperCase()}S</span>${h.status ? `<span class="pill ${st} ${side}">${STATUS[st]}</span>` : ''}</div>
+      <div class="px">$${n(px)}<div class="chg ${up?'up':'dn'}">${up?'+':''}${n(chg)}%${chgLabel}</div></div>
     </div>
-    <div class="stats">${stats(key, m).map(([l,v]) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
+    ${h.status_note ? `<div class="note">${esc(h.status_note)}${lv.gap_pct != null ? ` · close <b>$${n(m.price)}</b>` : ''}</div>` : ''}
+    <div class="stats">${stats(key, m, px).map(([l,v]) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
     ${flags.length ? `<div class="flags">${flags.join('')}</div>` : ''}
-    <div class="ct"><table>
+    <div class="ct">${S.data.quotes_note ? `<div class="qnote">${esc(S.data.quotes_note)}</div>` : ''}<table>
       <thead><tr><th>Strike</th><th>Exp</th><th>Bid×Ask</th><th>Sprd</th><th>OI</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     <div class="more">
@@ -184,21 +217,33 @@ function render(){
   (d.errors || []).forEach(e => b += `<div class="banner err">${esc(e)}</div>`);
   $('banners').innerHTML = b;
 
+  const runs = d.runs || {}, latestDay = etDay(d.generated_at);
+  $('runs').innerHTML = [['close','After close'],['premarket','Pre-market'],['open','After open']].map(([k,l]) => {
+    const r = runs[k];
+    const v = !r ? '—' : (etDay(r) === latestDay ? etTime(r) : new Date(r).toLocaleDateString([], {month:'numeric', day:'numeric', timeZone:'America/New_York'}) + ' ' + etTime(r));
+    return `<div class="run ${d.mode === k ? 'cur' : ''}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  }).join('');
+  $('for').innerHTML = d.trade_date
+    ? `Watchlist for <b>${longDate(d.trade_date)}</b> · setups from the ${longDate(d.session_date)} close`
+    : '';
+
   $('tabs').innerHTML = Object.entries(d.scans).map(([k, s]) =>
     `<button class="tab ${s.side} ${k===S.tab?'on':''}" data-tab="${k}"><span class="t">${esc(s.label)}</span><span class="s">${s.hits.length} ${s.side}s</span></button>`).join('');
 
   $('tLiquid').classList.toggle('on', S.liquid);
   $('tEarn').classList.toggle('on', S.noEarn);
+  $('tAct').classList.toggle('on', S.act);
 
   const scan = d.scans[S.tab] || Object.values(d.scans)[0];
   let hits = scan.hits;
+  if (S.act) hits = hits.filter(h => !h.status || h.status === 'ready' || h.status === 'triggered');
   if (S.liquid) hits = hits.filter(h => h.liquid_contracts > 0);
   if (S.noEarn) hits = hits.filter(h => !h.earnings_before_exp);
-  $('list').innerHTML = hits.length ? hits.map(h => card(S.tab, scan.side, h)).join('')
+  $('list').innerHTML = hits.length ? hits.map(h => card(S.tab, scan.side, h, d.mode)).join('')
     : `<div class="empty">No ${esc(scan.label.toLowerCase())} setups${scan.hits.length ? ' match these toggles' : ' right now'}.<br>Next scan runs automatically on weekdays.</div>`;
 
-  const c = d.criteria, label = {base:'All scans', breakout:'Pre-breakout · calls', pullback:'Pullback · calls', breakdown:'Pre-breakdown · puts', contracts:'Contracts'};
-  $('crit').innerHTML = Object.keys(label).map(k => `<h4>${label[k]}</h4><ul>${c[k].map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')
+  const c = d.criteria, label = {base:'All scans', breakout:'Pre-breakout · calls', pullback:'Pullback · calls', breakdown:'Pre-breakdown · puts', status:'Status', contracts:'Contracts', schedule:'Schedule (ET, weekdays)'};
+  $('crit').innerHTML = Object.keys(label).filter(k => c[k]).map(k => `<h4>${label[k]}</h4><ul>${c[k].map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')
     + `<h4>Data</h4><ul><li>${esc(d.data_source)}</li></ul>`;
 }
 
@@ -211,7 +256,8 @@ document.addEventListener('click', e => {
   if (cp) { navigator.clipboard?.writeText(cp.dataset.sym).then(() => toast('Copied ' + cp.dataset.sym)).catch(()=>{}); }
 });
 $('tLiquid').onclick = () => { S.liquid = !S.liquid; store('liquid', S.liquid?'1':'0'); render(); };
-$('tEarn').onclick = () => { S.noEarn = !S.noEarn; store('noEarn', S.noEarn?'1':'0'); render(); };
+$('tAct').onclick = () => { S.act = !S.act; store('act', S.act?'1':'0'); render(); };
+$('tEarn').onclick =() => { S.noEarn = !S.noEarn; store('noEarn', S.noEarn?'1':'0'); render(); };
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1400); }
 
 async function load(){

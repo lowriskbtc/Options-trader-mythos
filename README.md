@@ -24,8 +24,24 @@ open interest > 500, spread < 10% of mid. If earnings fall before expiration, th
 4. **Actions** tab → enable workflows if asked → **scan** → **Run workflow** to do the first scan now.
 5. Open `https://<your-username>.github.io/setup-scanner/`. On Android, use Chrome menu → *Add to Home screen*.
 
-After that, it scans by itself on weekdays at about 10:30 AM and 2:30 PM ET (11:30 AM and 3:30 PM during daylight time).
-GitHub may start scheduled runs a few minutes late. The **Run scan ↗** button on the dashboard opens the workflow, where you can trigger a manual run.
+## Daily schedule (weekdays, Eastern time)
+
+| Time | Run | What it does |
+|---|---|---|
+| ~4:20 PM | **After close** | Runs the 3 setups on finished daily candles and builds the next day's watchlist. Contract quotes are as of the close. |
+| ~9:05 AM | **Pre-market** | Checks each watchlist stock's pre-market price and gap vs. the close, then sets a status. |
+| ~10:05 AM | **After open** | Re-checks status at the current price and pulls live option quotes, so spreads have settled after the open. |
+
+Setups are always judged on **finished candles**. Today's half-formed candle never counts, because it would understate volume and skew RSI.
+
+Status on each card:
+- **Ready**: the setup is intact and the level hasn't been hit yet
+- **Triggered**: price has gone through the level (20-day high/low, or bouncing off the 20-day MA) by up to 2%
+- **Gapped past**: more than 2% through the level, which would mean chasing
+- **Invalid**: price lost the 50-day MA, or for pullbacks, dropped well under the 20-day MA
+
+GitHub cron runs in UTC, so each run is scheduled twice to cover both EST and EDT. The scanner skips the copy that lands outside its time window, and it skips repeats of the same run on the same day.
+GitHub may start scheduled runs a few minutes late. To run one by hand, use the **Run scan ↗** button on the dashboard, then **Run workflow**. You can pick a mode there, or leave it on *auto*.
 
 ## Tuning
 
@@ -34,7 +50,7 @@ All numbers live in `scanner/config.py`: thresholds, the ticker universe and the
 ## Notes and limits
 
 - Data comes from Yahoo Finance through `yfinance`: free and unofficial, with prices about 15 minutes delayed and open interest from the prior day.
-  Run during market hours. Outside them, bid/ask is often 0, so contracts fail the spread check.
+  Bid/ask is often 0 outside market hours, so contracts can fail the spread check in the close and pre-market runs. The 10 AM run is the one to trust for spreads.
 - Yahoo sometimes rate-limits cloud servers. If a run gets no data, it fails and keeps the last results. Just re-run it.
 - "Tight Bollinger Bands" means today's band width ranks in the lowest 25% of the last ~126 sessions.
   "Pre-breakout" uses the 20-day high **before today**, so a stock that already closed above it doesn't count.
@@ -44,8 +60,9 @@ All numbers live in `scanner/config.py`: thresholds, the ticker universe and the
 
 ```bash
 pip install -r requirements.txt
-python -m scanner.run          # real data -> docs/data/results.json
-python -m scanner.run --mock   # sample data, no network
+python -m scanner.run                 # real data, mode from the clock
+python -m scanner.run --mode close    # or premarket / open
+python -m scanner.run --mock --mode open   # sample data, no network
 python -m pytest -q tests
 cd docs && python -m http.server   # open http://localhost:8000
 ```

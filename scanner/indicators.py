@@ -61,6 +61,9 @@ def snapshot(df: pd.DataFrame, cfg: dict) -> dict | None:
         "bb_rank": bb_rank,
         "high20": float(prior_high),
         "low20": float(prior_low),
+        # Levels for the NEXT session (include the latest bar)
+        "next_high20": float(high.iloc[-lb:].max()),
+        "next_low20": float(low.iloc[-lb:].min()),
         "dist_high_pct": float((prior_high - c) / prior_high * 100),
         "dist_low_pct": float((c - prior_low) / prior_low * 100),
         "dist_sma20_pct": float((c - s20.iloc[-1]) / s20.iloc[-1] * 100),

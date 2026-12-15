@@ -2,11 +2,20 @@ name: scan
 
 on:
   schedule:
-    # Weekdays. GitHub cron is UTC: 15:30 UTC = 10:30 AM ET (winter) / 11:30 AM ET (summer)
-    #                               19:30 UTC =  2:30 PM ET (winter) /  3:30 PM ET (summer)
-    - cron: "30 15 * * 1-5"
-    - cron: "30 19 * * 1-5"
-  workflow_dispatch: {}   # "Run workflow" button for a manual scan
+    # Cron is UTC. Two times per run so it works in both EST and EDT; the
+    # scanner picks its mode from Eastern time and skips repeats/off-window runs.
+    #   ~9:05 AM ET  -> premarket (gap check)
+    #   ~10:05 AM ET -> open (live price + option quotes)
+    #   ~4:20 PM ET  -> close (setups on finished candles)
+    - cron: "5 13,14,15 * * 1-5"
+    - cron: "20 20,21 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto = pick from the clock (off-hours runs use the close scan)"
+        type: choice
+        options: [auto, close, premarket, open]
+        default: auto
 
 permissions:
   contents: write
@@ -33,7 +42,10 @@ jobs:
         run: python -m pytest -q tests
 
       - name: Run scan
-        run: python -m scanner.run
+        env:
+          MODE: ${{ github.event.inputs.mode || 'auto' }}
+          SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+        run: python -m scanner.run --mode "$MODE" $SCHEDULED
 
       - name: Publish results
         run: |

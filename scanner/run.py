@@ -1,7 +1,9 @@
-"""Run all three scans and write docs/data/results.json.
+"""Run the scans and write docs/data/results.json.
 
-    python -m scanner.run           # real data (Yahoo)
-    python -m scanner.run --mock    # sample data, no network
+    python -m scanner.run                    # mode from the clock (manual run)
+    python -m scanner.run --scheduled        # cron: skip outside windows / repeats
+    python -m scanner.run --mode close|premarket|open
+    python -m scanner.run --mock --mode open # sample data, no network
 """
 import argparse
 import datetime as dt
@@ -13,10 +15,17 @@ from zoneinfo import ZoneInfo
 
 from . import config as C
 from . import contracts as K
+from . import watch as W
 from .indicators import snapshot
 from .setups import SCANS
 
 ET = ZoneInfo("America/New_York")
+
+QUOTE_NOTES = {
+    "close": "Quotes at the close — rechecked at 10 AM",
+    "premarket": "Options aren't trading yet — prior-session quotes, rechecked at 10 AM",
+    "open": "Live quotes (Yahoo, ~15 min delayed)",
+}
 
 
 def clean(o):
@@ -37,7 +46,8 @@ def criteria_text():
     return {
         "base": [f"Price > ${b['min_price']:.0f}",
                  f"{b['avg_volume_days']}-day avg volume > {b['min_avg_volume'] / 1e6:g}M",
-                 "Lists weekly options"],
+                 "Lists weekly options",
+                 "Judged on finished daily candles only"],
         "breakout": [f"Above {i['sma_slow']}-day MA",
                      f"0–{C.BREAKOUT['max_dist_pct']:g}% below prior {i['level_lookback']}-day high",
                      f"Bollinger width in lowest {C.BREAKOUT['bb_rank_max']}% of ~6 months",
@@ -52,29 +62,47 @@ def criteria_text():
                       f"Bollinger width in lowest {C.BREAKDOWN['bb_rank_max']}% of ~6 months",
                       "5-day avg volume above 20-day avg",
                       f"RSI {C.BREAKDOWN['rsi_min']}–{C.BREAKDOWN['rsi_max']}"],
+        "status": ["Ready — setup intact, level not hit yet",
+                   f"Triggered — through the level by up to {C.WATCH['max_chase_pct']:g}%",
+                   f"Gapped past — more than {C.WATCH['max_chase_pct']:g}% through (chasing)",
+                   "Invalid — lost the 50-day MA (or the 20-day MA for pullbacks)"],
         "contracts": [f"{C.CONTRACTS['dte_min']}–{C.CONTRACTS['dte_max']} DTE",
-                      f"ATM to {C.CONTRACTS['strikes_out']} strike OTM",
+                      f"ATM to {C.CONTRACTS['strikes_out']} strike OTM (at current price)",
                       f"Open interest > {C.CONTRACTS['min_open_interest']}",
                       f"Spread < {C.CONTRACTS['max_spread_pct']:g}% of mid",
                       "Flags earnings before expiration"],
+        "schedule": ["~4:15 PM: setups on finished candles → next day's watchlist",
+                     "~9:00 AM: pre-market gap check",
+                     "~10:00 AM: status at current price + live option quotes"],
     }
 
 
-def run(provider, symbols, now=None):
+def finished_bars(bars: dict, today: dt.date, mode: str) -> dict:
+    """Drop today's still-forming candle except after the close."""
+    if mode == "close":
+        return bars
+    return {s: df[df.index.date < today] for s, df in bars.items()}
+
+
+def run(provider, symbols, mode, now=None, prev=None):
     now = now or dt.datetime.now(ET)
     today = now.date()
     errors = []
 
-    print(f"Downloading daily bars for {len(symbols)} symbols…")
-    bars = provider.bars(symbols)
+    print(f"[{mode}] downloading daily bars for {len(symbols)} symbols…")
+    bars = finished_bars(provider.bars(symbols), today, mode)
+    bars = {s: df for s, df in bars.items() if len(df)}
     print(f"  got {len(bars)}")
     missing = sorted(set(symbols) - set(bars))
     if missing:
         errors.append(f"No price data: {', '.join(missing[:30])}{'…' if len(missing) > 30 else ''}")
+    session = max((df.index[-1].date() for df in bars.values()), default=None)
 
-    # 1) technical screen
+    # 1) setups on finished candles
     hits = {k: [] for k in SCANS}
     for sym, df in bars.items():
+        if df.index[-1].date() != session:
+            continue  # stale ticker (halted / delisted)
         m = snapshot(df, C.INDICATORS)
         if not m:
             continue
@@ -84,27 +112,35 @@ def run(provider, symbols, now=None):
                 hits[key].append({"ticker": sym, "metrics": m,
                                   "checks": [{"label": l, "ok": bool(v)} for l, v in checks]})
 
-    # 2) options: weekly check, contracts, earnings (only for hits)
-    cache = {}
-    out_scans = {}
+    # 2) current price + status (pre-market / open)
+    all_syms = sorted({h["ticker"] for v in hits.values() for h in v})
+    live = provider.live_prices(all_syms) if mode != "close" else {}
+
+    # 3) weekly check, earnings, contracts
+    cache, out_scans = {}, {}
     for key, spec in SCANS.items():
-        side = spec["side"]
-        kept = []
+        side, kept = spec["side"], []
         for h in hits[key]:
-            sym = h["ticker"]
+            sym, m = h["ticker"], h["metrics"]
             if sym not in cache:
                 exps = provider.expirations(sym)
                 cache[sym] = {"exps": exps, "earn": provider.next_earnings(sym, today) if exps else None}
             exps, earn = cache[sym]["exps"], cache[sym]["earn"]
             if not exps or not K.has_weeklies(exps, today):
                 continue  # base filter: weekly options
+
+            px, px_time = live.get(sym, (m["price"], None))
+            h["live"] = {"price": px, "time": px_time,
+                         "gap_pct": (px / m["price"] - 1) * 100 if px_time else None}
+            h["status"], h["status_note"] = W.status(key, m, px)
+
             rows = []
             for expiry, dte in K.target_expirations(exps, today):
                 calls, puts = provider.chain(sym, expiry)
                 df = calls if side == "call" else puts
                 if df is None or df.empty:
                     continue
-                strikes = K.pick_strikes(df["strike"].tolist(), h["metrics"]["price"], side)
+                strikes = K.pick_strikes(df["strike"].tolist(), px, side)
                 rows += K.evaluate(df, strikes, side, expiry, dte, earn, dt.date.fromisoformat(expiry))
             h["earnings_date"] = earn
             h["earnings_before_exp"] = any(r["earnings_before_exp"] for r in rows) or bool(
@@ -112,13 +148,19 @@ def run(provider, symbols, now=None):
             h["contracts"] = rows
             h["liquid_contracts"] = sum(r["passes"] for r in rows)
             kept.append(h)
-        # liquid names first, then the tightest setup
-        kept.sort(key=lambda h: (-h["liquid_contracts"], h["ticker"]))
+        kept.sort(key=lambda h: (W.ORDER[h["status"]], -h["liquid_contracts"], h["ticker"]))
         out_scans[key] = {"label": spec["label"], "side": side, "hits": kept}
-        print(f"{spec['label']}: {len(kept)} hits")
+        print(f"  {spec['label']}: {len(kept)} hits")
 
+    runs = dict((prev or {}).get("runs") or {})
+    runs[mode] = now.isoformat()
     return {
         "generated_at": now.isoformat(),
+        "mode": mode,
+        "runs": runs,
+        "session_date": session,
+        "trade_date": W.next_weekday(today) if mode == "close" else today,
+        "quotes_note": QUOTE_NOTES[mode],
         "data_source": provider.name,
         "sample": provider.__class__.__name__ == "MockProvider",
         "universe_size": len(symbols),
@@ -129,11 +171,42 @@ def run(provider, symbols, now=None):
     }
 
 
+def load_prev(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["auto", "close", "premarket", "open"], default="auto")
+    ap.add_argument("--scheduled", action="store_true",
+                    help="cron run: skip outside time windows and repeat runs of the same mode today")
     ap.add_argument("--mock", action="store_true", help="use sample data, no network")
     ap.add_argument("--out", default=C.OUTPUT_PATH)
     a = ap.parse_args(argv)
+
+    now = dt.datetime.now(ET)
+    prev = load_prev(a.out)
+    if prev and prev.get("sample"):
+        prev = None
+
+    mode = a.mode
+    if mode == "auto":
+        mode = W.resolve_mode(now)
+        if mode is None:
+            if a.scheduled:
+                print(f"{now:%a %H:%M} ET is outside every run window — skipping.")
+                return
+            mode = "close"  # manual run off-hours: use finished candles
+
+    if a.scheduled and prev:
+        last = (prev.get("runs") or {}).get(mode)
+        if last and dt.datetime.fromisoformat(last).astimezone(ET).date() == now.date():
+            print(f"{mode} already ran today at {last} — skipping.")
+            return
 
     if a.mock:
         from .data import MockProvider
@@ -144,13 +217,13 @@ def main(argv=None):
         p = YahooProvider()
         symbols = list(dict.fromkeys(C.UNIVERSE))
 
-    result = clean(run(p, symbols))
+    result = clean(run(p, symbols, mode, now=now, prev=prev))
+    if not a.mock and result["scanned"] == 0:
+        sys.exit("No price data downloaded — Yahoo may be rate-limiting; keeping last results.")
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(result, f, indent=1)
     print(f"Wrote {a.out}")
-    if not a.mock and result["scanned"] == 0:
-        sys.exit("No price data downloaded — Yahoo may be rate-limiting; keeping run as failed.")
 
 
 if __name__ == "__main__":

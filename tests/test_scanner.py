@@ -82,3 +82,75 @@ def test_contract_filters_and_earnings_flag():
     assert all(r["earnings_before_exp"] for r in rows)
     rows = K.evaluate(df, [100], "call", "2026-12-24", 9, dt.date(2027, 1, 20), exp)
     assert not rows[0]["earnings_before_exp"]
+
+
+# ---- run modes / watchlist status ----
+from zoneinfo import ZoneInfo
+
+from scanner import watch as W
+from scanner.run import finished_bars
+
+ET = ZoneInfo("America/New_York")
+
+
+def at(h, m, day=15):
+    return dt.datetime(2026, 12, day, h, m, tzinfo=ET)  # Tue Dec 15 2026
+
+
+def test_resolve_mode_windows():
+    assert W.resolve_mode(at(8, 0)) is None
+    assert W.resolve_mode(at(9, 0)) == "premarket"
+    assert W.resolve_mode(at(9, 35)) is None
+    assert W.resolve_mode(at(10, 5)) == "open"
+    assert W.resolve_mode(at(15, 20)) == "open"
+    assert W.resolve_mode(at(16, 20)) == "close"
+    assert W.resolve_mode(at(17, 20)) == "close"
+    assert W.resolve_mode(at(10, 5, day=19)) is None  # Saturday
+
+
+def test_cron_times_map_to_one_mode_each_for_est_and_edt():
+    utc = ZoneInfo("UTC")
+    for month, day in [(1, 13), (7, 14)]:  # a winter and a summer Tuesday
+        modes = []
+        for h, m in [(13, 5), (14, 5), (15, 5), (20, 20), (21, 20)]:
+            t = dt.datetime(2026, month, day, h, m, tzinfo=utc).astimezone(ET)
+            modes.append(W.resolve_mode(t))
+        assert "premarket" in modes and "open" in modes and "close" in modes, (month, modes)
+
+
+def test_next_weekday():
+    assert W.next_weekday(dt.date(2026, 12, 18)) == dt.date(2026, 12, 21)  # Fri -> Mon
+
+
+def test_status_breakout():
+    m = metrics(next_high20=105, sma50=95)
+    assert W.status("breakout", m, 103)[0] == "ready"
+    assert W.status("breakout", m, 106)[0] == "triggered"
+    assert W.status("breakout", m, 108)[0] == "gapped"
+    assert W.status("breakout", m, 94)[0] == "invalid"
+
+
+def test_status_breakdown():
+    m = metrics(next_low20=95, sma50=105)
+    assert W.status("breakdown", m, 97)[0] == "ready"
+    assert W.status("breakdown", m, 94)[0] == "triggered"
+    assert W.status("breakdown", m, 92)[0] == "gapped"
+    assert W.status("breakdown", m, 106)[0] == "invalid"
+
+
+def test_status_pullback():
+    m = metrics(sma20=100, sma50=95)
+    assert W.status("pullback", m, 101)[0] == "ready"
+    assert W.status("pullback", m, 103)[0] == "triggered"
+    assert W.status("pullback", m, 105)[0] == "gapped"
+    assert W.status("pullback", m, 97.5)[0] == "invalid"
+    assert W.status("pullback", m, 94)[0] == "invalid"
+
+
+def test_finished_bars_drops_today_until_close():
+    idx = pd.to_datetime(["2026-12-14", "2026-12-15"])
+    df = pd.DataFrame({"Close": [1.0, 2.0]}, index=idx)
+    today = dt.date(2026, 12, 15)
+    assert len(finished_bars({"X": df}, today, "open")["X"]) == 1
+    assert len(finished_bars({"X": df}, today, "premarket")["X"]) == 1
+    assert len(finished_bars({"X": df}, today, "close")["X"]) == 2
