@@ -154,3 +154,13 @@ def test_finished_bars_drops_today_until_close():
     assert len(finished_bars({"X": df}, today, "open")["X"]) == 1
     assert len(finished_bars({"X": df}, today, "premarket")["X"]) == 1
     assert len(finished_bars({"X": df}, today, "close")["X"]) == 2
+
+
+def test_history_shape():
+    from scanner.run import history, HISTORY_DAYS
+    idx = pd.bdate_range("2026-01-01", periods=120)
+    close = pd.Series(np.linspace(50, 80, 120), index=idx)
+    df = pd.DataFrame({"Open": close, "High": close + 1, "Low": close - 1, "Close": close, "Volume": 2e6})
+    h = history(df)
+    assert len(h["close"]) == len(h["dates"]) == len(h["sma20"]) == len(h["sma50"]) == HISTORY_DAYS
+    assert h["close"][-1] == 80.0 and h["sma50"][0] is not None

@@ -77,6 +77,24 @@ def criteria_text():
     }
 
 
+HISTORY_DAYS = 40
+
+
+def history(df) -> dict:
+    """Last ~2 months of finished candles for charts: dates, closes, 20/50-day MAs, volume."""
+    i = C.INDICATORS
+    close = df["Close"]
+    s20 = close.rolling(i["sma_fast"], min_periods=i["sma_fast"]).mean()
+    s50 = close.rolling(i["sma_slow"], min_periods=i["sma_slow"]).mean()
+    tail = slice(-HISTORY_DAYS, None)
+    r2 = lambda s: [None if v != v else round(float(v), 2) for v in s.iloc[tail]]
+    return {
+        "dates": [str(d.date()) for d in df.index[tail]],
+        "close": r2(close), "sma20": r2(s20), "sma50": r2(s50),
+        "volume": [int(v) if v == v else 0 for v in df["Volume"].iloc[tail]],
+    }
+
+
 def finished_bars(bars: dict, today: dt.date, mode: str) -> dict:
     """Drop today's still-forming candle except after the close."""
     if mode == "close":
@@ -109,7 +127,7 @@ def run(provider, symbols, mode, now=None, prev=None):
         for key, spec in SCANS.items():
             ok, checks = spec["fn"](m)
             if ok:
-                hits[key].append({"ticker": sym, "metrics": m,
+                hits[key].append({"ticker": sym, "metrics": m, "history": history(df),
                                   "checks": [{"label": l, "ok": bool(v)} for l, v in checks]})
 
     # 2) current price + status (pre-market / open)
@@ -166,6 +184,9 @@ def run(provider, symbols, mode, now=None, prev=None):
         "universe_size": len(symbols),
         "scanned": len(bars),
         "criteria": criteria_text(),
+        "rsi_bands": {k: [getattr(C, k.upper())["rsi_min"], getattr(C, k.upper())["rsi_max"]] for k in SCANS},
+        "chase_pct": C.WATCH["max_chase_pct"],
+        "pullback_band_pct": C.PULLBACK["sma20_band_pct"],
         "scans": out_scans,
         "errors": errors,
     }
@@ -222,7 +243,7 @@ def main(argv=None):
         sys.exit("No price data downloaded — Yahoo may be rate-limiting; keeping last results.")
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:
-        json.dump(result, f, indent=1)
+        json.dump(result, f, separators=(",", ":"))
     print(f"Wrote {a.out}")
 
 
