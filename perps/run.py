@@ -24,7 +24,7 @@ def clean(o):
         return o.isoformat()
     return o
 from . import config as C
-from . import paper, reads
+from . import paper, reads, sentiment
 from .hl import HL, MockHL, INTERVAL_MS
 from .setups import ORDER, SCANS, past_trigger_atr, snapshot, status
 
@@ -38,8 +38,9 @@ def history(df, n=48):
             "volume": [float(f"{v:.4g}") for v in df["Volume"].iloc[tail]]}
 
 
-def scan(hl, now):
+def scan(hl, now, prev_history=None, fng=None):
     errors = []
+    snaps = {}
     mk_all = hl.markets()
     markets = {m["coin"]: m for m in mk_all}
     liquid = sorted((m for m in mk_all if not m["delisted"] and (m["vol24_usd"] or 0) >= C.MIN_VOLUME_USD),
@@ -62,6 +63,7 @@ def scan(hl, now):
         if not m:
             continue
         scanned += 1
+        snaps[coin] = m
         mk = markets[coin]
         for key, spec in SCANS.items():
             ok, checks = spec["fn"](m, mk)
@@ -92,6 +94,7 @@ def scan(hl, now):
             "markets_total": len(mk_all), "markets_liquid": len(liquid),
             "top_volume": [[m["coin"], round(m["vol24_usd"] or 0)] for m in sorted(mk_all, key=lambda m: -(m["vol24_usd"] or 0))[:8]],
             "scans": out, "errors": errors[:20],
+            "sentiment": sentiment.compute(mk_all, snaps, now, prev_history, fng),
             "rsi_bands": {k: [getattr(C, n)["rsi_min"], getattr(C, n)["rsi_max"]] for k, n in
                           [("breakout_long", "BREAKOUT"), ("pullback_long", "PULLBACK"), ("breakdown_short", "BREAKDOWN"), ("rally_short", "RALLY")]},
             "watch": C.WATCH,
@@ -118,7 +121,12 @@ def main(argv=None):
     now = dt.datetime.now(dt.timezone.utc)
     if a.mock:
         now = dt.datetime.fromtimestamp(hl.now_ms / 1000, dt.timezone.utc)
-    res, markets = scan(hl, now)
+    try:
+        with open(a.out) as f:
+            prev_history = ((json.load(f).get("sentiment") or {}).get("history")) or []
+    except (OSError, ValueError):
+        prev_history = []
+    res, markets = scan(hl, now, [] if a.mock else prev_history, None if a.mock else sentiment.fear_greed())
     if not a.mock and res["scanned"] == 0:
         sys.exit("No candles from Hyperliquid; keeping the last results.")
     reads.add(res, saved={} if a.mock else None, now=now)

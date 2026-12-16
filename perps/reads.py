@@ -48,12 +48,13 @@ SYSTEM = (
     "You write short reads of crypto perpetual futures setups (Hyperliquid, 1-hour candles) for a personal "
     "scanner dashboard. For each setup, write 2 to 3 plain sentences: where price sits against the level that "
     "triggers it (in ATRs and dollars), what would trigger or invalidate it, and what funding says about who is "
-    "paying whom. Use only the numbers given. Describe; never tell the reader to buy, sell, go long or short, and "
+    "paying whom; mention the overall market mood if it works for or against the setup. Use only the numbers given. Describe; never tell the reader to buy, sell, go long or short, and "
     "make no predictions. Reply with only a JSON object mapping each coin to its read."
 )
 
 
 def facts(results):
+    mood = results.get("sentiment") or {}
     rows = []
     for key, scan in results["scans"].items():
         for h in scan["hits"]:
@@ -64,7 +65,8 @@ def facts(results):
                          "atr_1h": m["atr"], "atrs_past_trigger": round(past_trigger_atr(key, m, live.get("mid") or m["price"]), 2),
                          "sma20_1h": m["sma20"], "sma50_1h": m["sma50"], "rsi_1h": round(m["rsi"], 1),
                          "volume_5h_vs_20h": round(m["vol_ratio"], 2), "funding_apr_pct": round(_apr(live.get("funding_hr") or 0), 1),
-                         "open_interest_usd": live.get("oi_usd"), "spread_bps": live.get("spread_bps")})
+                         "open_interest_usd": live.get("oi_usd"), "spread_bps": live.get("spread_bps"),
+                         "market_mood": mood.get("summary")})
     return rows
 
 

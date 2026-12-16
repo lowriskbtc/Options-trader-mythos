@@ -54,6 +54,22 @@
 
 
   /* Paper account */
+  /* Market mood (perps) */
+  .mood{margin-top:20px;background:var(--panel);border-radius:var(--r-lg);padding:18px 16px 16px}
+  .mood h2{font-size:17px;font-weight:700}
+  .mood-head{display:flex;align-items:baseline;gap:12px;margin-top:10px}
+  .mood-head .name{font-size:28px;font-weight:800;font-variation-settings:'wdth' 112;line-height:1.05;margin-right:auto}
+  .mood-head .score{font-size:15px;font-weight:700}
+  .mood .gauge{display:block;width:100%;height:auto;margin-top:10px}
+  .mood .gauge text,.mood .trail text{font-size:11px;fill:var(--faint)}
+  .mood p{font-size:14px;line-height:1.45;margin-top:10px}
+  .mood .trail{display:block;width:100%;height:auto;margin-top:12px}
+  .mood .stats{margin-top:14px}
+  .mood .stat .v{font-size:18px}
+  .mood .stat small{display:block;font-size:12px;color:var(--muted)}
+  .split i{display:block;height:100%}
+  .split{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:5px;background:var(--grid)}
+  .mood .src{font-size:12px;color:var(--faint);margin-top:12px}
   .paper{margin-top:20px;background:var(--panel);border-radius:var(--r-lg);padding:18px 16px 16px}
   .paper-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .paper-head h2{font-size:17px;font-weight:700;margin-right:auto}
@@ -177,6 +193,7 @@
     <button data-view="perps" aria-pressed="false">Crypto perps</button>
   </nav>
   <div id="banners"></div>
+  <section class="mood" id="mood" hidden></section>
   <section class="paper" id="paper" hidden></section>
 
   <section class="map" id="map" hidden>
@@ -546,15 +563,60 @@ function renderPerpsPaper(pp) {
     ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}
     ${url ? `<p class="lead" style="margin-top:14px">To turn it on, off or reset, <a href="${url}" target="_blank" rel="noopener" style="color:var(--muted)">run the paper workflow</a> and pick <b>perps</b>.</p>` : ''}`;
 }
+// Overall crypto market mood: one score from breadth, trend, BTC and funding (perps/sentiment.py).
+function renderMood(m) {
+  const el = $('mood');
+  if (!m) { el.hidden = true; return; }
+  el.hidden = false;
+  const col = v => v >= 10 ? css('--call') : v <= -10 ? css('--put') : css('--ink');
+  const W = Math.max(280, el.clientWidth - 32), x = v => 8 + (v + 100) / 200 * (W - 16);
+  const zones = [[-100, -35], [-35, -10], [-10, 10], [10, 35], [35, 100]];
+  const tones = [css('--put'), css('--put'), css('--faint'), css('--call'), css('--call')], op = [.55, .25, .25, .25, .55];
+  const gauge = `<svg class="gauge" viewBox="0 0 ${W} 40" role="img" aria-label="Mood score ${m.score} on a scale from minus 100 to plus 100">
+    ${zones.map(([a, b], i) => `<rect x="${x(a) + 1}" y="8" width="${x(b) - x(a) - 2}" height="8" rx="3" fill="${tones[i]}" opacity="${op[i]}"/>`).join('')}
+    <circle cx="${x(m.score)}" cy="12" r="8" fill="${col(m.score)}" stroke="${css('--panel')}" stroke-width="3"/>
+    <text x="8" y="36">Risk-off</text><text x="${W / 2}" y="36" text-anchor="middle">Mixed</text><text x="${W - 8}" y="36" text-anchor="end">Risk-on</text></svg>`;
+  const h = (m.history || []).filter(p => p.t >= Date.now() - 26 * 36e5);
+  let trail = '';
+  if (h.length >= 3) {
+    const H = 76, t0 = h[0].t, t1 = h[h.length - 1].t, sc = h.map(p => p.score), hi = Math.min(100, Math.max(...sc, 10) + 5), lo = Math.max(-100, Math.min(...sc, -10) - 5);
+    const X = t => 8 + (t - t0) / ((t1 - t0) || 1) * (W - 16), Y = v => 6 + (hi - v) / (hi - lo) * (H - 24);
+    const line = h.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ',' + Y(p.score).toFixed(1)).join('');
+    trail = `<svg class="trail" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mood score over the last ${Math.round((t1 - t0) / 36e5)} hours">
+      <line x1="8" x2="${W - 8}" y1="${Y(0)}" y2="${Y(0)}" stroke="${css('--line')}" stroke-dasharray="4 4"/>
+      <path d="${line}" fill="none" stroke="${col(m.score)}" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="${X(t1)}" cy="${Y(sc[sc.length - 1])}" r="4" fill="${col(m.score)}"/>
+      <text x="8" y="${H - 2}">${Math.round((t1 - t0) / 36e5)} hours ago</text><text x="${W - 12}" y="${Y(0) - 4}" text-anchor="end">0</text><text x="${W - 8}" y="${H - 2}" text-anchor="end">now</text></svg>`;
+  }
+  const coin = (n, c) => c ? `<div class="stat"><div class="l">${n}</div><div class="v num">${pfmt(c.price)} <span class="${(c.change_24h_pct ?? 0) >= 0 ? 'up' : 'dn'}" style="font-size:14px">${signed(c.change_24h_pct)}</span></div>
+    <small>${c.above_sma20 && c.above_sma50 ? 'Above' : !c.above_sma20 && !c.above_sma50 ? 'Below' : 'Between'} its 20- and 50-hour averages</small></div>` : '';
+  const f = m.funding_apr_pct, fg = m.fear_greed;
+  el.innerHTML = `<h2>Market mood</h2>
+    <div class="mood-head"><span class="name" style="color:${col(m.score)}">${esc(m.label)}</span><span class="score num">${m.score > 0 ? '+' : m.score < 0 ? '−' : ''}${Math.abs(m.score)} of 100</span></div>
+    ${gauge}
+    <p>${esc(m.summary.replace(/^[^:]+:\s*/, '').replace(/^./, c => c.toUpperCase()))}</p>
+    ${trail}
+    <div class="stats">
+      <div class="stat"><div class="l">Up in 24 hours</div><div class="v num">${m.up} of ${m.markets}</div>
+        <div class="split" aria-hidden="true"><i style="width:${m.up / m.markets * 100}%;background:var(--call)"></i><i style="width:${(m.markets - m.up - m.down) / m.markets * 100}%"></i><i style="width:${m.down / m.markets * 100}%;background:var(--put)"></i></div></div>
+      <div class="stat"><div class="l">Above 50-hour average</div><div class="v num">${Math.round(m.above_sma50 / (m.trend_markets || 1) * 100)}%</div><small>${m.above_sma50} of ${m.trend_markets} scanned</small></div>
+      ${coin('Bitcoin', m.btc)}${coin('Ether', m.eth)}
+      <div class="stat"><div class="l">Funding, a year</div><div class="v num ${f >= 0 ? 'up' : 'dn'}">${f >= 0 ? '+' : '−'}${Math.abs(f).toFixed(0)}%</div><small>${f > 1 ? 'Longs paying shorts' : f < -1 ? 'Shorts paying longs' : 'Close to flat'}, ${m.funding_positive} of ${m.markets} positive</small></div>
+      <div class="stat"><div class="l">Open interest</div><div class="v num">${usdShort(m.open_interest_usd)}</div><small>${usdShort(m.volume_24h_usd)} traded in 24 hours</small></div>
+      ${fg ? `<div class="stat"><div class="l">Fear &amp; Greed</div><div class="v num">${fg.value}</div><small>${esc(fg.label)}, updated daily</small></div>` : ''}
+    </div>
+    <div class="src">From every Hyperliquid perp with over ${usdShort(m.min_volume_usd)} traded in 24 hours${fg ? '; Fear &amp; Greed from alternative.me' : ''}. Describes the market; it isn't a trade signal.</div>`;
+}
 function renderPerps() {
   const d = S.pdata;
   $('title').textContent = 'Crypto perps';
-  if (!d) { $('sub').textContent = 'Loading Hyperliquid setups'; $('list').innerHTML = ''; $('map').hidden = true; $('paper').hidden = true; $('scans').innerHTML = ''; return; }
+  if (!d) { $('sub').textContent = 'Loading Hyperliquid setups'; $('list').innerHTML = ''; $('map').hidden = true; $('paper').hidden = true; $('mood').hidden = true; $('scans').innerHTML = ''; return; }
   $('sub').textContent = `Hyperliquid perps on 1-hour candles. Scanned ${d.scanned} of ${d.universe_size} markets at ${etTime(d.generated_at)} ET${etDay(d.generated_at) === etDay(new Date().toISOString()) ? '' : ' on ' + new Date(d.generated_at).toLocaleDateString('en-US', { ...ET, month: 'numeric', day: 'numeric' })}, every 15 minutes.`;
   let b = '';
   if (d.sample) b += `<div class="banner">Sample data with made-up markets.</div>`;
   (d.errors || []).slice(0, 3).forEach(e => b += `<div class="banner err">${esc(e)}</div>`);
   $('banners').innerHTML = b;
+  renderMood(d.sentiment);
   renderPerpsPaper(S.ppaper);
   const pts = [];
   for (const [key, s] of Object.entries(d.scans)) for (const h of s.hits) pts.push({ key, up: s.side === 'long', t: h.coin, st: h.status, v: h.past_trigger_atr ?? 0 });
@@ -583,6 +645,7 @@ function render() {
   $('lgUp').textContent = S.view === 'perps' ? 'Longs' : 'Calls';
   $('lgDn').textContent = S.view === 'perps' ? 'Shorts' : 'Puts';
   if (S.view === 'perps') return renderPerps();
+  $('mood').hidden = true;
   const d = S.data; if (!d) return;
   const runs = d.runs || {}, today = etDay(d.generated_at);
   $('title').textContent = d.trade_date ? 'Setups for ' + longDate(d.trade_date) : 'Setups';

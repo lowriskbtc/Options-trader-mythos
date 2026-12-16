@@ -126,3 +126,22 @@ def test_clean_keeps_small_numbers():
     from perps.run import clean
     out = clean({"funding_hr": 0.0000342, "atr": 0.0000363, "px": 97012.123456})
     assert out["funding_hr"] == 3.42e-05 and out["atr"] == 3.63e-05 and out["px"] == 97012.1
+
+
+def test_market_sentiment():
+    import datetime as dt
+    from perps import sentiment
+    now = dt.datetime(2026, 12, 16, 17, 0, tzinfo=dt.timezone.utc)
+    mk = lambda c, px, prev, f=0.0, v=5e7: {"coin": c, "delisted": False, "mid": px, "mark": px, "prev_day": prev,
+                                           "funding_hr": f, "oi_usd": 1e8, "vol24_usd": v}
+    down = [mk("BTC", 90000, 95000, -2e-5), mk("ETH", 3000, 3200, -2e-5), mk("SOL", 100, 110), mk("DUST", 1, 2, v=10)]
+    snaps = {"BTC": {"price": 90000, "sma20": 92000, "sma50": 94000}, "ETH": {"price": 3000, "sma20": 3100, "sma50": 3150}}
+    s = sentiment.compute(down, snaps, now, prev_history=[{"t": 1, "score": 10, "up_pct": 50}],
+                          fng={"value": 22, "label": "Extreme Fear", "updated": 0})
+    assert s["markets"] == 3 and s["up"] == 0 and s["score"] < -35 and s["label"] == "Risk-off"
+    assert "below its 20- and 50-hour averages" in s["summary"] and "Extreme Fear" in s["summary"]
+    assert [p["score"] for p in s["history"]] == [10, s["score"]]
+    up = [mk("BTC", 99000, 95000, 3e-5), mk("ETH", 3300, 3200, 3e-5)]
+    snaps = {"BTC": {"price": 99000, "sma20": 97000, "sma50": 96000}, "ETH": {"price": 3300, "sma20": 3200, "sma50": 3100}}
+    assert sentiment.compute(up, snaps, now)["label"] == "Risk-on"
+    assert sentiment.compute([], {}, now) is None
