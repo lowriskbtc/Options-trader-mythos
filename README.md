@@ -60,6 +60,27 @@ To change any of these rules, edit `paper_settings.json` (starting cash, cost pe
 
 The results are only as good as Yahoo's quotes: they are delayed about 15 minutes, and its bids and asks can be stale or zero. Real fills would differ.
 
+## Crypto perps (Hyperliquid)
+
+The dashboard's **Crypto perps** tab runs the same idea on Hyperliquid perpetuals. Every 15 minutes, around the clock, it scans 1-hour candles.
+
+- **Markets:** perps with over $5M traded in the last 24 hours (up to 40), plus BTC, ETH, SOL, HYPE, XRP, DOGE, ADA and LINK, the 8 that Robinhood also lists.
+- **Setups:**
+  - Breakout (long): above the 50-hour MA, within 1 ATR under the 20-hour high, bands squeezed, volume rising, RSI 55–70.
+  - Pullback (long): uptrend, within 0.5 ATR of the 20-hour MA, RSI 40–50, lighter volume.
+  - Breakdown (short): the mirror of Breakout, with RSI 30–45.
+  - Failed rally (short): downtrend, within 0.5 ATR of the 20-hour MA, RSI 50–60, lighter volume.
+- **Distances in ATRs:** distances are measured in ATRs (a typical hour's range), so the same rule fits BTC and a $0.40 coin.
+- **Live data:** Hyperliquid's public API is live (no 15-minute delay) and needs no key or wallet.
+- **Paper trading:** off by default. Turn it on with **Actions → paper → Run workflow**, choose account `perps`, then `on`.
+  - **Entries:** each trade uses $500 of margin at 3× (capped by the market's maximum leverage). Up to 4 positions are open at once. Fills are at Hyperliquid's impact price plus the 4.5 bps taker fee.
+  - **Exits:** the stop is 1.5 ATR from entry and the target 3 ATR. On every run it walks the 15-minute candles since the last check, so a stop or target touched between runs is caught. When one candle touches both, the stop counts first. A liquidation counts if it comes before the stop.
+  - **Funding** is charged on every run: longs pay positive funding, shorts receive it.
+  - **Other exits:** a position closes after 48 hours, or when its setup turns invalid.
+  - **Settings:** change any of these in `perps_settings.json`. Scan settings are in `perps/config.py`.
+
+The indicator and order-book math comes from [hyperliquid-pro](https://github.com/lowriskbtc/hyperliquid-pro). Its live scalper keeps running on your own machine. This scanner never holds a key and never places an order.
+
 ## Setup reads
 
 Every setup gets a short plain-English read on the dashboard: where price sits against its trigger, what would trigger it or cancel it, and whether its contracts are liquid enough to trade. Paper trades save the read from the moment they were bought.

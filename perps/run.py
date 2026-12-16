@@ -9,7 +9,20 @@ import json
 import os
 import sys
 
-from scanner.run import clean
+import math
+
+
+def clean(o):
+    """JSON-safe, keeping 6 significant digits: hourly funding and sub-cent coins need them."""
+    if isinstance(o, dict):
+        return {k: clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [clean(v) for v in o]
+    if isinstance(o, float):
+        return None if math.isnan(o) or math.isinf(o) else float(f"{o:.6g}")
+    if isinstance(o, (dt.date, dt.datetime)):
+        return o.isoformat()
+    return o
 from . import config as C
 from . import paper, reads
 from .hl import HL, MockHL, INTERVAL_MS

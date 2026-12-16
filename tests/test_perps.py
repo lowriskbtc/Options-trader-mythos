@@ -37,7 +37,7 @@ class FakeHL:
         self.bars = bars   # list of (low, high)
 
     def candles(self, coin, interval, start, end):
-        rows = [{"t": MS - (len(self.bars) - i) * 900_000, "Low": lo, "High": hi} for i, (lo, hi) in enumerate(self.bars)]
+        rows = [{"t": start + i * 900_000, "Low": lo, "High": hi} for i, (lo, hi) in enumerate(self.bars)]
         return pd.DataFrame(rows)
 
 
@@ -120,3 +120,9 @@ def test_toggle(tmp_path):
     assert paper.load_settings(sp)["enabled"]
     paper.toggle("reset", sp, stp)
     assert paper.load_state(paper.load_settings(sp), stp)["cash"] == 10000
+
+
+def test_clean_keeps_small_numbers():
+    from perps.run import clean
+    out = clean({"funding_hr": 0.0000342, "atr": 0.0000363, "px": 97012.123456})
+    assert out["funding_hr"] == 3.42e-05 and out["atr"] == 3.63e-05 and out["px"] == 97012.1

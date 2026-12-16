@@ -128,7 +128,7 @@ def manage(st, s, hl, results, markets, now):
         last = p.get("checked_ms", p["opened_ms"])
         bars = hl.candles(p["coin"], "15m", last, now_ms)
         if bars is not None and len(bars):
-            bars = bars[bars["t"] >= last - 900_000]
+            bars = bars[bars["t"] >= last]          # only candles that opened after the last check (or the entry)
             hit = _walk(p, bars)
         else:
             hit = None

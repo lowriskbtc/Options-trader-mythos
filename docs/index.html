@@ -79,6 +79,16 @@
   .log time{color:var(--faint);margin-right:6px}
   @media (min-width:560px){ .stats{grid-template-columns:repeat(4,1fr)} }
 
+  .views{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:18px;background:var(--panel);border-radius:999px;padding:4px}
+  .views button{border:0;background:none;font:600 14px 'Archivo',sans-serif;color:var(--muted);padding:9px 0;border-radius:999px;cursor:pointer}
+  .views button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+  .facts{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 16px 0;font-size:13px;color:var(--muted)}
+  .facts b{color:var(--ink);font-weight:600}
+  .scans.four{grid-template-columns:repeat(2,1fr)}
+  @media (min-width:560px){ .scans.four{grid-template-columns:repeat(4,1fr)} }
+  .scan.long b{color:var(--call)} .scan.short b{color:var(--put)}
+  .st-triggered.long b{color:var(--call)} .st-triggered.short b{color:var(--put)}
+
   /* Scan switcher */
   .scans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
   .scan{border:0;text-align:left;background:var(--panel);color:var(--ink);border-radius:var(--r-md);padding:12px 12px 10px;cursor:pointer;
@@ -155,6 +165,10 @@
     </div>
     <a class="run" id="runBtn" href="#" target="_blank" rel="noopener">Run scan</a>
   </header>
+  <nav class="views" id="views" aria-label="Markets">
+    <button data-view="options" aria-pressed="true">Stock options</button>
+    <button data-view="perps" aria-pressed="false">Crypto perps</button>
+  </nav>
   <div id="banners"></div>
   <section class="paper" id="paper" hidden></section>
 
@@ -162,7 +176,7 @@
     <h2>How close each setup is to firing</h2>
     <p id="mapNote">Distance from today's price to the level that triggers the trade.</p>
     <svg id="mapSvg" role="img"></svg>
-    <div class="legend"><span><i style="background:var(--call)"></i>Calls</span><span><i style="background:var(--put)"></i>Puts</span><span><i style="background:var(--faint)"></i>Invalid</span></div>
+    <div class="legend"><span><i style="background:var(--call)"></i><span id="lgUp">Calls</span></span><span><i style="background:var(--put)"></i><span id="lgDn">Puts</span></span><span><i style="background:var(--faint)"></i>Invalid</span></div>
   </section>
 
   <nav class="scans" id="scans" aria-label="Scans"></nav>
@@ -192,7 +206,7 @@ const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const S = { data: null, tab: load('tab') || 'breakout', act: load('act') === '1', liquid: load('liquid') === '1', noEarn: load('noEarn') === '1' };
+const S = { view: load('view') || 'options', pdata: null, ppaper: null, ptab: load('ptab') || 'breakout_long', data: null, tab: load('tab') || 'breakout', act: load('act') === '1', liquid: load('liquid') === '1', noEarn: load('noEarn') === '1' };
 const SCAN_NAME = { breakout: 'Pre-breakout', pullback: 'Pullback', breakdown: 'Pre-breakdown' };
 const STATUS = { ready: 'Ready', triggered: 'Triggered', gapped: 'Gapped past', invalid: 'Invalid' };
 const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: 'After-open check', monitor: 'Hourly check' };
@@ -217,13 +231,19 @@ function level(key, h) {
   return { y: m.sma20 * (1 + band / 100), label: 'Bounce trigger' };
 }
 
-function drawMap() {
-  const d = S.data, chase = d.chase_pct ?? 2, W = Math.max(280, $('map').clientWidth - 32 || 320), rowH = 22, lo = -4, hi = 4;
+function optionPoints() {
   const pts = [];
-  for (const [key, s] of Object.entries(d.scans)) for (const h of s.hits) {
+  for (const [key, s] of Object.entries(S.data.scans)) for (const h of s.hits) {
     if (!h.metrics) continue;
-    pts.push({ key, side: s.side, t: h.ticker, st: h.status, v: Math.max(lo, Math.min(hi, toTrigger(key, h))) });
+    pts.push({ key, up: s.side === 'call', t: h.ticker, st: h.status, v: toTrigger(key, h) });
   }
+  return pts;
+}
+// cfg: lo/hi axis range, chase zone, unit for the axis labels
+function drawMap(pts, cfg = { lo: -4, hi: 4, chase: S.data.chase_pct ?? 2, unit: '%', ticks: [-4, -2, 0, 2, 4] }) {
+  const { lo, hi, chase } = cfg, rowH = 22;
+  pts = pts.map(p => ({ ...p, raw: p.v, v: Math.max(lo, Math.min(hi, p.v)) }));
+  $('mapNote').textContent = cfg.note || "Distance from today's price to the level that triggers the trade.";
   if (!pts.length) { $('map').hidden = true; return; }
   $('map').hidden = false;
   const W2 = Math.max(280, $('map').clientWidth - 32);
@@ -238,36 +258,36 @@ function drawMap() {
         + `<rect x="${x(chase)}" y="8" width="${x(hi) - x(chase) + 12}" height="${base - 8}" fill="${amber}" opacity=".08" rx="6"/>`
         + `<line x1="${x(0)}" x2="${x(0)}" y1="4" y2="${base}" stroke="${lvl}" stroke-width="2"/>`
         + `<line x1="12" x2="${W2 - 12}" y1="${base}" y2="${base}" stroke="${css('--line')}"/>`;
-  g += `<g class="axis">` + [-4, -2, 0, 2, 4].map(v => `<text x="${x(v)}" y="${base + 16}" text-anchor="middle">${v === 0 ? 'trigger' : (v > 0 ? '+' : '−') + Math.abs(v) + '%'}</text>`).join('')
+  g += `<g class="axis">` + cfg.ticks.map(v => `<text x="${x(v)}" y="${base + 16}" text-anchor="middle">${v === 0 ? 'trigger' : (v > 0 ? '+' : '−') + Math.abs(v) + cfg.unit}</text>`).join('')
      + `<text x="${x(lo)}" y="20" text-anchor="start">waiting</text><text x="${x(chase / 2)}" y="20" text-anchor="middle" fill="${lvl}">fired</text><text x="${x(hi)}" y="20" text-anchor="end">chasing</text></g>`;
   for (const p of pts) {
-    const cy = 38 + p.lane * rowH, col = p.st === 'invalid' ? faint : p.side === 'call' ? call : put;
+    const cy = 38 + p.lane * rowH, col = p.st === 'invalid' ? faint : p.up ? call : put;
     g += `<g><line x1="${x(p.v)}" x2="${x(p.v)}" y1="${cy}" y2="${base}" stroke="${col}" stroke-opacity=".3"/>`
        + `<circle cx="${x(p.v)}" cy="${cy}" r="6" fill="${col}"/>`
        + `<text x="${p.flip ? x(p.v) - 10 : x(p.v) + 10}" y="${cy + 4}" text-anchor="${p.flip ? 'end' : 'start'}" font-size="12" font-weight="700" fill="${css('--ink')}" stroke="${css('--panel')}" stroke-width="4" paint-order="stroke">${esc(p.t)}</text></g>`;
   }
   const svg = $('mapSvg');
   svg.setAttribute('viewBox', `0 0 ${W2} ${H}`);
-  svg.setAttribute('aria-label', pts.map(p => `${p.t} ${signed(p.v)} from trigger`).join(', '));
+  svg.setAttribute('aria-label', pts.map(p => `${p.t} ${p.raw.toFixed(1)}${cfg.unit} from trigger`).join(', '));
   svg.innerHTML = g;
 }
 
 // 40 days of closes with MAs, the trigger level, today's price and volume.
-function priceChart(key, side, h) {
+function priceChart(key, side, h, o = {}) {
   const hs = h.history; if (!hs || !hs.close?.length) return '';
   const W = Math.max(300, $('list').clientWidth || 358), H = Math.round(Math.min(260, Math.max(190, W * 0.55))), padL = 16, padR = 66, top = 14, volH = 30, chartB = H - volH - 24;
-  const lv = level(key, h), px = h.live?.price ?? h.metrics.price;
+  const lv = o.lv || level(key, h), px = o.px ?? h.live?.price ?? h.metrics.price, P = o.fmtPx || (v => '$' + fmt(v));
   const vals = [...hs.close, ...hs.sma20, ...hs.sma50, lv.y, px].filter(v => v != null && !isNaN(v));
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
   const n = hs.close.length, X = i => padL + i / (n) * (W - padL - padR), Y = v => top + (hi - v) / (hi - lo) * (chartB - top);
   const path = arr => arr.map((v, i) => v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).map((p, i) => (i ? 'L' : 'M') + p).join('');
-  const ink = css('--ink'), muted = css('--faint'), lvl = css('--level'), grid = css('--grid'), sideCol = side === 'call' ? css('--call') : css('--put');
+  const ink = css('--ink'), muted = css('--faint'), lvl = css('--level'), grid = css('--grid'), sideCol = (side === 'call' || side === 'long') ? css('--call') : css('--put');
   const vmax = Math.max(...hs.volume, 1);
   const vols = hs.volume.map((v, i) => `<rect x="${(X(i) + 1).toFixed(1)}" y="${(H - 22 - v / vmax * volH).toFixed(1)}" width="${Math.max(1, (W - padL - padR) / n - 2).toFixed(1)}" height="${(v / vmax * volH).toFixed(1)}" fill="${css('--vol')}"/>`).join('');
   const area = path(hs.close) + `L${X(n - 1).toFixed(1)},${chartB}L${X(0).toFixed(1)},${chartB}Z`;
   const lastX = X(n - 1), nowX = W - padR + 10;
   const ticks = [hi - pad, (hi + lo) / 2, lo + pad];
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(h.ticker)} price over ${n} days with its ${lv.label.toLowerCase()} at $${fmt(lv.y)}">
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(h.ticker || h.coin)} price over ${n} ${o.unit || 'days'} with its ${lv.label.toLowerCase()} at ${P(lv.y)}">
     ${ticks.map(t => `<line x1="${padL}" x2="${W - padR}" y1="${Y(t)}" y2="${Y(t)}" stroke="${grid}"/>`).join('')}
     ${vols}
     <path d="${area}" fill="${sideCol}" opacity=".08"/>
@@ -275,11 +295,11 @@ function priceChart(key, side, h) {
     <path d="${path(hs.sma20)}" fill="none" stroke="${muted}" stroke-width="1.5" stroke-dasharray="7 4"/>
     <path d="${path(hs.close)}" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
     <line x1="${padL}" x2="${W - padR + 4}" y1="${Y(lv.y)}" y2="${Y(lv.y)}" stroke="${lvl}" stroke-width="2.5"/>
-    <text class="lvl-label" x="${W - padR + 8}" y="${Y(lv.y) + 4}">$${fmt(lv.y)}</text>
+    <text class="lvl-label" x="${W - padR + 8}" y="${Y(lv.y) + 4}">${P(lv.y)}</text>
     <line x1="${lastX}" x2="${nowX}" y1="${Y(hs.close[n - 1])}" y2="${Y(px)}" stroke="${sideCol}" stroke-width="2" stroke-dasharray="3 3"/>
     <circle cx="${nowX}" cy="${Y(px)}" r="5.5" fill="${sideCol}"/>
-    <text x="${padL}" y="${H - 6}">${mmdd(hs.dates[0])}</text>
-    <text x="${W - padR}" y="${H - 6}" text-anchor="end">${mmdd(hs.dates[n - 1])}</text>
+    <text x="${padL}" y="${H - 6}">${o.first ?? mmdd(hs.dates[0])}</text>
+    <text x="${W - padR}" y="${H - 6}" text-anchor="end">${o.last ?? mmdd(hs.dates[n - 1])}</text>
     <text x="${W - padR + 8}" y="${Math.min(chartB, Math.max(top + 10, Y(px) + (Math.abs(Y(px) - Y(lv.y)) < 16 ? (Y(px) > Y(lv.y) ? 16 : -10) : 4)))}" fill="${sideCol}" font-weight="700">now</text>
   </svg>`;
 }
@@ -402,7 +422,137 @@ function renderPaper(pp) {
     ${url ? `<p class="lead" style="margin-top:14px"><a href="${url}" target="_blank" rel="noopener" style="color:var(--muted)">Reset the paper account</a> from the same page by picking reset.</p>` : ''}`;
 }
 
+// ---------- Crypto perps ----------
+const PSCAN = { breakout_long: ['Breakout', 'longs'], pullback_long: ['Pullback', 'longs'], breakdown_short: ['Breakdown', 'shorts'], rally_short: ['Failed rally', 'shorts'] };
+const pfmt = v => v == null || isNaN(v) ? '—' : '$' + (v >= 10000 ? fmt(v, 0) : v >= 100 ? fmt(v, 2) : v >= 1 ? fmt(v, 3) : Number(v.toPrecision(4)).toString());
+const apr = f => (f || 0) * 24 * 365 * 100;
+const usdShort = v => v >= 1e9 ? '$' + (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? '$' + (v / 1e6).toFixed(0) + 'M' : '$' + fmt(v, 0);
+async function loadPerps() {
+  try {
+    const [r, p] = await Promise.all([fetch('data/perps.json?t=' + Date.now(), { cache: 'no-store' }), fetch('data/perps_paper.json?t=' + Date.now(), { cache: 'no-store' })]);
+    if (r.ok) S.pdata = await r.json();
+    if (p.ok) S.ppaper = await p.json();
+  } catch (e) {}
+  if (!S.pdata && window.EMBEDDED_PERPS) { S.pdata = window.EMBEDDED_PERPS; S.ppaper = window.EMBEDDED_PERPS_PAPER; }
+  render();
+}
+function perpsTrigger(key, m) {
+  const w = S.pdata.watch || { bounce_atr: 0.5 };
+  if (key === 'breakout_long') return { y: m.next_high20, label: '20-hour high' };
+  if (key === 'breakdown_short') return { y: m.next_low20, label: '20-hour low' };
+  if (key === 'pullback_long') return { y: m.sma20 + w.bounce_atr * m.atr, label: 'Bounce level' };
+  return { y: m.sma20 - w.bounce_atr * m.atr, label: 'Rejection level' };
+}
+function perpsCard(key, side, h) {
+  const m = h.metrics, lv = h.live || {}, st = h.status || 'ready', px = lv.mid ?? m.price, band = S.pdata.rsi_bands?.[key];
+  const sideCol = side === 'long' ? 'var(--call)' : 'var(--put)', fa = apr(lv.funding_hr), vr = m.vol_ratio ?? 0;
+  const hs = h.history, hr = t => new Date(t).toLocaleString('en-US', { ...ET, month: 'numeric', day: 'numeric', hour: 'numeric' });
+  const chart = hs ? priceChart(key, side, { ...h, history: { ...hs, dates: [] } }, { lv: perpsTrigger(key, m), px, fmtPx: pfmt, unit: 'hours', first: hr(hs.t[0]), last: hr(hs.t[hs.t.length - 1]) }) : '';
+  const meters = meter('RSI, 1 hour', fmt(m.rsi, 0), m.rsi / 100, band && [band[0] / 100, band[1] / 100], 'var(--ink)')
+    + meter('Volume trend', fmt(vr) + '×', vr / 2, key.endsWith('long') && key.startsWith('pull') || key === 'rally_short' ? [0, .5] : [.5, 1], sideCol)
+    + meter('Funding, a year', (fa >= 0 ? '+' : '−') + Math.abs(fa).toFixed(0) + '%', Math.max(0, Math.min(1, (fa + 50) / 100)), [.4, .6], fa >= 0 ? 'var(--call)' : 'var(--put)');
+  return `<article class="hit ${st === 'gapped' || st === 'invalid' ? 'dim' : ''}">
+    <div class="hit-top">
+      <div class="tk">${esc(h.coin)}</div>
+      <div class="px num">${pfmt(px)}</div>
+      <div class="state st-${st} ${side}"><b>${STATUS[st]}</b> ${side}${h.insight ? '' : h.status_note ? '. ' + esc(h.status_note) : ''}</div>
+      <div class="chg num ${(lv.change_24h_pct ?? 0) >= 0 ? 'up' : 'dn'}">${signed(lv.change_24h_pct)} in 24h</div>
+    </div>
+    ${h.insight ? `<div class="read"><b>${h.insight_by === 'claude' ? "Claude's read" : 'Quick read'}</b>${esc(h.insight)}</div>` : ''}
+    ${h.wide_spread ? `<div class="earn">The spread is wide (${fmt(lv.spread_bps, 1)} bps), so paper trading skips it</div>` : ''}
+    <div class="facts"><span>Open interest <b>${usdShort(lv.oi_usd || 0)}</b></span><span>24h volume <b>${usdShort(lv.vol24_usd || 0)}</b></span><span>Spread <b>${lv.spread_bps == null ? '—' : fmt(lv.spread_bps, 1) + ' bps'}</b></span><span>Max leverage <b>${lv.max_leverage}×</b></span><span>1h range <b>${fmt(m.atr_pct, 2)}%</b></span></div>
+    ${chart}
+    ${hs ? `<div class="key"><span><s style="color:var(--ink)"></s>Close</span><span><s style="color:var(--faint);border-top-style:dashed"></s>20-hour MA</span><span><s style="color:var(--faint);border-top-style:dotted"></s>50-hour MA</span><span><s style="color:var(--level)"></s>${perpsTrigger(key, m).label}</span></div>` : ''}
+    <div class="meters">${meters}</div>
+    <details class="why-hit"><summary>Why it qualified</summary>
+      <ul class="checks">${(h.checks || []).map(c => `<li class="${c.ok ? '' : 'x'}">${esc(c.label)}</li>`).join('')}</ul>
+      <div class="links"><a href="https://app.hyperliquid.xyz/trade/${encodeURIComponent(h.coin)}" target="_blank" rel="noopener">Open on Hyperliquid</a>
+        <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(h.coin)}USD" target="_blank" rel="noopener">Open chart</a></div>
+    </details>
+  </article>`;
+}
+function perpsPositionBar(p) {
+  const m = p.mark ?? p.entry, lo = Math.min(p.stop, p.target), hi = Math.max(p.stop, p.target);
+  const f = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo))), W = 300, x = v => 6 + f(v) * (W - 12);
+  const good = (m - p.entry) * (p.side === 'long' ? 1 : -1) >= 0, col = good ? css('--call') : css('--put');
+  const [left, right] = p.side === 'long' ? [`Stop ${pfmt(p.stop)}`, `Target ${pfmt(p.target)}`] : [`Target ${pfmt(p.target)}`, `Stop ${pfmt(p.stop)}`];
+  return `<svg viewBox="0 0 ${W} 28" preserveAspectRatio="none" role="img" aria-label="Mark ${pfmt(m)} between stop ${pfmt(p.stop)} and target ${pfmt(p.target)}">
+    <rect x="6" y="11" width="${W - 12}" height="6" rx="3" fill="${css('--grid')}"/>
+    <rect x="${Math.min(x(p.entry), x(m))}" y="11" width="${Math.abs(x(m) - x(p.entry))}" height="6" fill="${col}" opacity=".5"/>
+    <rect x="${x(p.entry) - 1}" y="6" width="2" height="16" fill="${css('--ink')}"/>
+    <circle cx="${x(m)}" cy="14" r="6" fill="${col}"/></svg>
+    <div class="pos-top"><small>${left}</small><small style="text-align:right">${right}</small></div>`;
+}
+function renderPerpsPaper(pp) {
+  const el = $('paper'), url = repoUrl('paper.yml');
+  if (!pp || !pp.settings) { el.hidden = !url; if (url) el.innerHTML = `<div class="paper-head"><h2>Perps paper trading</h2><span class="pill">Off</span><a class="ghost" href="${url}" target="_blank" rel="noopener">Turn on</a></div><p class="lead">Simulated perps trades on setups that trigger. No wallet, no orders.</p>`; return; }
+  el.hidden = false;
+  const set = pp.settings, on = !!set.enabled, start = pp.starting_cash ?? 10000;
+  const up = p => ((p.mark ?? p.entry) - p.entry) * p.size * (p.side === 'long' ? 1 : -1);
+  const eq = pp.cash + pp.positions.reduce((a, p) => a + p.margin + up(p), 0);
+  const wins = pp.closed.filter(c => c.pnl > 0).length, realized = pp.closed.reduce((a, c) => a + c.pnl, 0), openPl = pp.positions.reduce((a, p) => a + up(p), 0);
+  const pos = pp.positions.map(p => {
+    const pl = up(p), h = Math.round((Date.now() - new Date(p.opened)) / 36e5);
+    return `<div class="pos"><div class="pos-top"><b>${esc(p.label)}</b><span class="pl num ${pl >= 0 ? 'up' : 'dn'}">${sMoney(pl)}</span>
+      <small>In at ${pfmt(p.entry)}, now ${pfmt(p.mark ?? p.entry)}. ${money(p.margin, 0)} margin, ${h}h held, funding ${p.funding_paid >= 0 ? 'paid' : 'received'} ${money(Math.abs(p.funding_paid))}. Liquidation ${pfmt(p.liq)}</small>
+      <small class="num ${pl >= 0 ? 'up' : 'dn'}" style="text-align:right">${signed(pl / p.margin * 100)}</small></div>
+      ${p.why ? `<small style="display:block;margin-top:6px;color:var(--muted)">Why opened: ${esc(p.why)}</small>` : ''}
+      ${perpsPositionBar(p)}</div>`;
+  }).join('') || `<p class="lead">No open positions. ${on ? 'The next triggered setup will be opened.' : 'Turn perps paper trading on to start.'}</p>`;
+  const closed = pp.closed.slice(0, 12).map(c => `<tr><td>${esc(c.label)}<br><span style="color:var(--faint)">${esc(c.reason)}, ${new Date(c.exit_time).toLocaleDateString('en-US', { ...ET, month: 'numeric', day: 'numeric' })}</span></td>
+      <td class="num ${c.pnl >= 0 ? 'up' : 'dn'}">${sMoney(c.pnl)}<br>${signed(c.pnl_pct)}</td></tr>`).join('');
+  const log = pp.events.slice(0, 8).map(e => `<li><time>${new Date(e.t).toLocaleString('en-US', { ...ET, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>${esc(e.text)}</li>`).join('');
+  el.innerHTML = `<div class="paper-head"><h2>Perps paper trading</h2><span class="pill ${on ? 'on' : ''}">${on ? 'On' : 'Off'}</span>
+      ${url ? `<a class="ghost" href="${url}" target="_blank" rel="noopener">${on ? 'Turn off' : 'Turn on'}</a>` : ''}</div>
+    <p class="lead">Opens ${money(set.margin_per_trade, 0)} of margin at ${set.leverage}× when a setup triggers, ${set.max_open_positions} at once, at Hyperliquid's impact price with a ${set.taker_fee_bps} bps fee. Stop ${set.stop_atr} ATR, target ${set.target_atr} ATR, out after ${set.max_hold_hours} hours${set.exit_if_invalid ? ' or when the setup breaks' : ''}. Funding is charged every check. No wallet, no orders.</p>
+    <div class="stats">
+      <div class="stat"><div class="l">Account value</div><div class="v big num">${money(eq)}</div></div>
+      <div class="stat"><div class="l">Since start</div><div class="v num ${eq >= start ? 'up' : 'dn'}">${sMoney(eq - start)}</div></div>
+      <div class="stat"><div class="l">Closed trades</div><div class="v num">${pp.closed.length ? `${wins} of ${pp.closed.length} won` : 'None yet'}</div></div>
+      <div class="stat"><div class="l">Open now</div><div class="v num ${openPl >= 0 ? 'up' : 'dn'}">${pp.positions.length} ${pp.positions.length ? sMoney(openPl) : ''}</div></div>
+    </div>
+    ${equityCurve(pp.equity, start)}
+    <h3>Open positions</h3>${pos}
+    ${closed ? `<h3>Closed trades, ${sMoney(realized)} total</h3><table class="trades"><tbody>${closed}</tbody></table>` : ''}
+    ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}
+    ${url ? `<p class="lead" style="margin-top:14px">To turn it on, off or reset, <a href="${url}" target="_blank" rel="noopener" style="color:var(--muted)">run the paper workflow</a> and pick <b>perps</b>.</p>` : ''}`;
+}
+function renderPerps() {
+  const d = S.pdata;
+  $('title').textContent = 'Crypto perps';
+  if (!d) { $('sub').textContent = 'Loading Hyperliquid setups'; $('list').innerHTML = ''; $('map').hidden = true; $('paper').hidden = true; $('scans').innerHTML = ''; return; }
+  $('sub').textContent = `Hyperliquid perps on 1-hour candles. Scanned ${d.scanned} of ${d.universe_size} markets at ${etTime(d.generated_at)} ET${etDay(d.generated_at) === etDay(new Date().toISOString()) ? '' : ' on ' + new Date(d.generated_at).toLocaleDateString('en-US', { ...ET, month: 'numeric', day: 'numeric' })}, every 15 minutes.`;
+  let b = '';
+  if (d.sample) b += `<div class="banner">Sample data with made-up markets.</div>`;
+  (d.errors || []).slice(0, 3).forEach(e => b += `<div class="banner err">${esc(e)}</div>`);
+  $('banners').innerHTML = b;
+  renderPerpsPaper(S.ppaper);
+  const pts = [];
+  for (const [key, s] of Object.entries(d.scans)) for (const h of s.hits) pts.push({ key, up: s.side === 'long', t: h.coin, st: h.status, v: h.past_trigger_atr ?? 0 });
+  drawMap(pts, { lo: -2, hi: 2, chase: d.watch?.chase_atr ?? 0.5, unit: ' ATR', ticks: [-2, -1, 0, 1, 2],
+    note: 'Distance from the current price to the level that triggers the trade, in ATRs (a typical hour’s range). Green are longs, red are shorts.' });
+  $('scans').innerHTML = Object.entries(d.scans).map(([k, s]) =>
+    `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.ptab}"><b class="num">${s.hits.length}</b><span>${(PSCAN[k] || [s.label])[0]}<br>${(PSCAN[k] || ['', s.side + 's'])[1]}</span></button>`).join('');
+  $('tAct').setAttribute('aria-pressed', S.act);
+  const scan = d.scans[S.ptab] || Object.values(d.scans)[0], key = d.scans[S.ptab] ? S.ptab : Object.keys(d.scans)[0];
+  let hits = scan.hits;
+  if (S.act) hits = hits.filter(h => h.status === 'ready' || h.status === 'triggered');
+  $('list').innerHTML = hits.length ? hits.map(h => perpsCard(key, scan.side, h)).join('')
+    : `<div class="empty"><b>No ${(PSCAN[key] || [scan.label])[0].toLowerCase()} ${scan.side} setups ${scan.hits.length ? 'match this filter' : 'right now'}</b>${scan.hits.length ? 'Turn the filter off to see the rest.' : 'This scan runs every 15 minutes.'}</div>`;
+  const c = d.criteria || {}, label = { base: 'Every scan', breakout_long: 'Breakout, longs', pullback_long: 'Pullback, longs', breakdown_short: 'Breakdown, shorts', rally_short: 'Failed rally, shorts', status: 'Status' };
+  $('rules').innerHTML = Object.keys(label).filter(k => c[k]).map(k => `<h3>${label[k]}</h3><ul>${c[k].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')
+    + `<h3>Data</h3><ul><li>${esc(d.data_source)}</li></ul>`;
+}
+
 function render() {
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === S.view);
+  for (const id of ['tLiquid', 'tEarn']) $(id).hidden = S.view === 'perps';
+  $('scans').classList.toggle('four', S.view === 'perps');
+  const url = repoUrl(S.view === 'perps' ? 'perps.yml' : 'scan.yml');
+  if (url) $('runBtn').href = url;
+  $('lgUp').textContent = S.view === 'perps' ? 'Longs' : 'Calls';
+  $('lgDn').textContent = S.view === 'perps' ? 'Shorts' : 'Puts';
+  if (S.view === 'perps') return renderPerps();
   const d = S.data; if (!d) return;
   const runs = d.runs || {}, today = etDay(d.generated_at);
   $('title').textContent = d.trade_date ? 'Setups for ' + longDate(d.trade_date) : 'Setups';
@@ -415,7 +565,7 @@ function render() {
   $('banners').innerHTML = b;
 
   renderPaper(S.paper);
-  drawMap();
+  drawMap(optionPoints());
   $('scans').innerHTML = Object.entries(d.scans).map(([k, s]) =>
     `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.tab}"><b class="num">${s.hits.length}</b><span>${({breakout: 'Breakout', pullback: 'Pullback', breakdown: 'Breakdown'})[k] || esc(s.label)}<br>${s.side}s</span></button>`).join('');
   for (const [id, on] of [['tAct', S.act], ['tLiquid', S.liquid], ['tEarn', S.noEarn]]) $(id).setAttribute('aria-pressed', on);
@@ -434,8 +584,10 @@ function render() {
 }
 
 document.addEventListener('click', e => {
+  const view = e.target.closest('[data-view]');
+  if (view) { S.view = view.dataset.view; store('view', S.view); render(); if (S.view === 'perps' && !S.pdata) loadPerps(); return; }
   const tab = e.target.closest('[data-tab]');
-  if (tab) { S.tab = tab.dataset.tab; store('tab', S.tab); render(); return; }
+  if (tab) { if (S.view === 'perps') { S.ptab = tab.dataset.tab; store('ptab', S.ptab); } else { S.tab = tab.dataset.tab; store('tab', S.tab); } render(); return; }
   const cp = e.target.closest('[data-sym]');
   if (cp) navigator.clipboard?.writeText(cp.dataset.sym).then(() => toast('Copied ' + cp.dataset.sym)).catch(() => {});
 });
@@ -444,7 +596,7 @@ for (const [id, key] of [['tAct', 'act'], ['tLiquid', 'liquid'], ['tEarn', 'noEa
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1400); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
 
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => S.data && render(), 150); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => render(), 150); });
 (async function () {
   try {
     const r = await fetch('data/results.json?t=' + Date.now(), { cache: 'no-store' });
@@ -453,9 +605,9 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
     try { const pr = await fetch('data/paper.json?t=' + Date.now(), { cache: 'no-store' }); if (pr.ok) S.paper = await pr.json(); } catch (e) {}
   } catch (e) {
     if (window.EMBEDDED_RESULTS) { S.data = window.EMBEDDED_RESULTS; S.paper = window.EMBEDDED_PAPER; }
-    else { $('sub').textContent = "Couldn't load the scan results. Refresh to try again."; return; }
+    else if (S.view !== 'perps') { $('sub').textContent = "Couldn't load the scan results. Refresh to try again."; return; }
   }
-  render();
+  if (S.view === 'perps') await loadPerps(); else render();
 })();
 </script>
 </body>
