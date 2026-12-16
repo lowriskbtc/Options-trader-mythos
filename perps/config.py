@@ -2,7 +2,7 @@
 
 INTERVAL = "1h"            # candle size for the setups
 BARS = 300                 # history to load (12.5 days of 1h candles)
-MIN_VOLUME_USD = 25_000_000   # 24h notional volume on Hyperliquid
+MIN_VOLUME_USD = 5_000_000    # 24h notional volume on Hyperliquid
 MAX_MARKETS = 40           # most-traded markets that pass the volume filter
 ALWAYS = ["BTC", "ETH", "SOL", "HYPE", "XRP", "DOGE", "ADA", "LINK"]   # the 8 Robinhood also lists
 MAX_SPREAD_BPS = 5.0       # best bid/ask spread on a hit
