@@ -121,7 +121,7 @@ def main(argv=None):
     res, markets = scan(hl, now)
     if not a.mock and res["scanned"] == 0:
         sys.exit("No candles from Hyperliquid; keeping the last results.")
-    reads.add(res)
+    reads.add(res, saved={} if a.mock else None, now=now)
     res = clean(res)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:

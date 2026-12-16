@@ -1,16 +1,41 @@
 """A short plain-English read for each setup: what it needs to trigger, how far away that is,
 and whether its options can be traded.
 
-Written from the numbers on every run. If an ANTHROPIC_API_KEY is set (a GitHub secret),
-Claude writes the reads instead, from the same numbers; any failure falls back to the
-built-in version. Reads describe the setup. They never tell anyone to buy or sell.
+Every scan writes the built-in read from the numbers, for free. Claude's reads cost API
+calls, so they come only when asked for (the "ask-claude" workflow, scanner/ask.py). They are
+saved in docs/data/claude_reads.json, and a scan reuses one while its setup keeps the same
+status and the read is fresh. Reads describe the setup. They never tell anyone to buy or sell.
 """
+import datetime as dt
 import json
 import os
 import urllib.request
 
 MODEL = os.environ.get("INSIGHT_MODEL", "claude-haiku-5-5")
 API_URL = "https://api.anthropic.com/v1/messages"
+READS_PATH = "docs/data/claude_reads.json"
+MAX_AGE_HOURS = {"options": 24, "perps": 6}
+
+
+def load_saved(market, path=READS_PATH):
+    """Saved Claude reads for one market: {"scan:name": {read, at, status, price}}."""
+    try:
+        with open(path) as f:
+            return (json.load(f).get(market) or {}).get("reads") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def saved_read(saved, market, key, name, status, now):
+    """The saved read for this setup if it still applies: same status, and fresh."""
+    s = (saved or {}).get(f"{key}:{name}")
+    if not s or s.get("status") != status:
+        return None
+    try:
+        age = (now - dt.datetime.fromisoformat(s["at"])).total_seconds() / 3600
+    except (KeyError, TypeError, ValueError):
+        return None
+    return s if -0.1 <= age <= MAX_AGE_HOURS[market] else None
 
 
 def _m(v, d=2):
@@ -146,21 +171,22 @@ def claude_json(rows, system, key=None, timeout=40, by="ticker"):
     return {str(k): str(v).strip() for k, v in reads.items() if isinstance(v, str) and v.strip()}
 
 
-def add(results):
-    """Attach h['insight'] and h['insight_by'] to every hit. Never raises."""
-    try:
-        ai = claude_reads(results)
-    except Exception as e:  # network, quota, bad JSON: keep the built-in reads
-        print(f"Claude reads unavailable ({type(e).__name__}): using built-in reads")
-        ai = {}
+def add(results, saved=None, now=None):
+    """Attach h['insight'] and h['insight_by'] to every hit: a saved Claude read that still
+    applies, else the built-in read. Calls no API. Never raises."""
+    saved = load_saved("options") if saved is None else saved
+    now = now or dt.datetime.now(dt.timezone.utc)
+    used = 0
     for key, scan in results.get("scans", {}).items():
         for h in scan.get("hits", []):
             try:
-                if h["ticker"] in ai:
-                    h["insight"], h["insight_by"] = ai[h["ticker"]], "claude"
+                s = saved_read(saved, "options", key, h["ticker"], h.get("status") or "ready", now)
+                if s:
+                    h["insight"], h["insight_by"], h["insight_at"] = s["read"], "claude", s["at"]
+                    used += 1
                 else:
                     h["insight"], h["insight_by"] = rule_read(key, scan.get("side"), h, results), "rules"
             except Exception as e:
                 print(f"read failed for {h.get('ticker')}: {e}")
-    results["insights_by"] = "claude" if ai else "rules"
+    results["insights_by"] = "claude" if used else "rules"
     return results

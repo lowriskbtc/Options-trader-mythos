@@ -26,8 +26,6 @@ jobs:
       - name: Run tests
         run: python -m pytest -q tests
       - name: Scan perps and step paper trading
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python -m perps.run
       - name: Publish
         run: |

@@ -270,7 +270,7 @@ def main(argv=None):
         result = clean(run(p, symbols, mode, now=now, prev=prev))
         if not a.mock and result["scanned"] == 0:
             sys.exit("No price data downloaded — Yahoo may be rate-limiting; keeping last results.")
-    insights.add(result)
+    insights.add(result, saved={} if a.mock else None, now=now)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(result, f, separators=(",", ":"))

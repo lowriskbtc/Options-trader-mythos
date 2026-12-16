@@ -1,0 +1,47 @@
+name: ask-claude
+
+# Claude's reads of the current setups, only when you ask (scans use the free built-in reads).
+# One API call per market. The reads are saved in docs/data/claude_reads.json; the dashboard,
+# the widget and paper trading show them while each setup keeps the same status.
+on:
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "Which setups Claude should read"
+        type: choice
+        options: [both, options, perps]
+        default: both
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ask-claude
+  cancel-in-progress: false
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Ask Claude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MARKET: ${{ github.event.inputs.market || 'both' }}
+        run: python -m scanner.ask --market "$MARKET"
+      - name: Publish
+        if: always()
+        run: |
+          git config user.name "scanner-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -f docs/data/claude_reads.json ] || exit 0
+          git add docs/data/claude_reads.json
+          git diff --cached --quiet && exit 0
+          git commit -m "claude reads $(date -u +'%Y-%m-%d %H:%M UTC')"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done

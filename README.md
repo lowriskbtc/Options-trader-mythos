@@ -86,7 +86,7 @@ The indicator and order-book math comes from [hyperliquid-pro](https://github.co
 Every setup gets a short plain-English read on the dashboard: where price sits against its trigger, what would trigger it or cancel it, and whether its contracts are liquid enough to trade. Paper trades save the read from the moment they were bought.
 
 - **Built in (free):** the scanner writes the reads from the numbers on every run.
-- **Written by Claude (optional):** add a repository secret named `ANTHROPIC_API_KEY` (**Settings → Secrets and variables → Actions → New repository secret**) holding an API key from console.anthropic.com. Each run then sends the setups' numbers to Claude (`claude-haiku-5-5`, about a fraction of a cent per run), and the cards say "Claude's read". If the call fails, the scanner falls back to the built-in reads. The reads describe the setup and never recommend a trade.
+- **Claude's read, on request:** scans never call Claude; every card gets the free built-in read. Tap **Ask Claude** on the dashboard (it opens the `ask-claude` workflow; tap **Run workflow**) to have Claude (`claude-haiku-5-5`) read the current setups: one API call per market. It needs a repository secret named `ANTHROPIC_API_KEY` (**Settings → Secrets and variables → Actions**). The reads are saved in `docs/data/claude_reads.json`, and the dashboard, the widget and paper trading show each one while its setup keeps the same status and the read is fresh (24 hours for options, 6 for perps). The reads describe the setup and never recommend a trade.
 
 ## Tuning
 

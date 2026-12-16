@@ -1,5 +1,7 @@
-"""Plain-English read per perps setup: built in, or by Claude when ANTHROPIC_API_KEY is set."""
-from scanner.insights import claude_json
+"""Plain-English read per perps setup: built in on every run; Claude's only when asked (scanner/ask.py)."""
+import datetime as dt
+
+from scanner.insights import claude_json, load_saved, saved_read
 from . import config as C
 from .setups import SCANS, past_trigger_atr, trigger
 
@@ -51,7 +53,7 @@ SYSTEM = (
 )
 
 
-def add(results):
+def facts(results):
     rows = []
     for key, scan in results["scans"].items():
         for h in scan["hits"]:
@@ -63,16 +65,25 @@ def add(results):
                          "sma20_1h": m["sma20"], "sma50_1h": m["sma50"], "rsi_1h": round(m["rsi"], 1),
                          "volume_5h_vs_20h": round(m["vol_ratio"], 2), "funding_apr_pct": round(_apr(live.get("funding_hr") or 0), 1),
                          "open_interest_usd": live.get("oi_usd"), "spread_bps": live.get("spread_bps")})
-    try:
-        ai = claude_json(rows, SYSTEM)
-    except Exception as e:
-        print(f"Claude reads unavailable ({type(e).__name__}): using built-in reads")
-        ai = {}
+    return rows
+
+
+def claude_reads(results, key=None, timeout=40):
+    return claude_json(facts(results), SYSTEM, key, timeout)
+
+
+def add(results, saved=None, now=None):
+    """Saved Claude read when it still applies, else the built-in read. Calls no API."""
+    saved = load_saved("perps") if saved is None else saved
+    now = now or dt.datetime.now(dt.timezone.utc)
+    used = 0
     for key, scan in results["scans"].items():
         for h in scan["hits"]:
-            if h["coin"] in ai:
-                h["insight"], h["insight_by"] = ai[h["coin"]], "claude"
+            s = saved_read(saved, "perps", key, h["coin"], h.get("status") or "ready", now)
+            if s:
+                h["insight"], h["insight_by"], h["insight_at"] = s["read"], "claude", s["at"]
+                used += 1
             else:
                 h["insight"], h["insight_by"] = rule_read(key, h), "rules"
-    results["insights_by"] = "claude" if ai else "rules"
+    results["insights_by"] = "claude" if used else "rules"
     return results

@@ -38,6 +38,8 @@
   .sub{color:var(--muted);margin-top:6px;font-size:14px}
   .run{flex:none;display:inline-flex;align-items:center;height:40px;padding:0 16px;border-radius:999px;background:var(--ink);color:var(--panel);
        font-weight:600;font-size:14px;text-decoration:none}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .run.ask{background:var(--level-soft);color:var(--level)}
   .banner{margin-top:16px;padding:10px 14px;border-radius:var(--r-md);background:var(--amber-soft);color:var(--amber);font-size:14px}
   .banner.err{background:var(--put-soft);color:var(--put)}
 
@@ -115,6 +117,8 @@
   .up{color:var(--call)} .dn{color:var(--put)}
   .read{margin:10px 16px 0;padding:10px 12px;border-left:3px solid var(--level);background:var(--level-soft);border-radius:0 var(--r-sm) var(--r-sm) 0;font-size:14px;line-height:1.45}
   .read b{display:block;font-size:12px;color:var(--level);font-weight:700;margin-bottom:2px}
+  .read b span{font-weight:500;color:var(--muted)}
+  .read a{display:inline-block;margin-top:6px;color:var(--level);font-weight:600;font-size:13px}
   .earn{margin:8px 16px 0;padding:8px 12px;border-radius:var(--r-sm);background:var(--amber-soft);color:var(--amber);font-size:13px;font-weight:600}
   .chart{display:block;width:100%;height:auto;margin-top:6px}
   .chart text{font-size:11px;fill:var(--faint)}
@@ -163,7 +167,10 @@
       <h1 id="title">Setups</h1>
       <div class="sub" id="sub">Loading the latest scan</div>
     </div>
-    <a class="run" id="runBtn" href="#" target="_blank" rel="noopener">Run scan</a>
+    <div class="acts">
+      <a class="run ask" id="askBtn" href="#" target="_blank" rel="noopener">Ask Claude</a>
+      <a class="run" id="runBtn" href="#" target="_blank" rel="noopener">Run scan</a>
+    </div>
   </header>
   <nav class="views" id="views" aria-label="Markets">
     <button data-view="options" aria-pressed="true">Stock options</button>
@@ -213,9 +220,31 @@ const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: '
 
 (function () {   // "Run scan" opens this repo's workflow on <user>.github.io/<repo>/
   const host = location.hostname, path = location.pathname.split('/').filter(Boolean);
-  if (host.endsWith('github.io') && path.length) $('runBtn').href = `https://github.com/${host.split('.')[0]}/${path[0]}/actions/workflows/scan.yml`;
-  else $('runBtn').hidden = true;
+  if (host.endsWith('github.io') && path.length) {
+    const wf = `https://github.com/${host.split('.')[0]}/${path[0]}/actions/workflows/`;
+    $('runBtn').href = wf + 'scan.yml'; $('askBtn').href = wf + 'ask-claude.yml';
+  } else $('runBtn').hidden = $('askBtn').hidden = true;
 })();
+
+// Claude's reads come only on request (the ask-claude workflow) and are saved per setup.
+// One still applies while the setup keeps the same status and the read is fresh.
+const READ_HOURS = { options: 24, perps: 6 };
+async function loadReads() {
+  try { const r = await fetch('data/claude_reads.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) S.reads = await r.json(); } catch (e) {}
+}
+function readOf(market, key, name, h) {
+  const s = S.reads?.[market]?.reads?.[key + ':' + name], st = h.status || 'ready';
+  if (s && s.status === st && (Date.now() - Date.parse(s.at)) / 36e5 <= READ_HOURS[market]) return { text: s.read, by: 'claude', at: s.at };
+  if (h.insight && h.insight_by === 'claude') return { text: h.insight, by: 'claude', at: h.insight_at };
+  return h.insight ? { text: h.insight, by: 'rules' } : null;
+}
+function readBlock(market, key, name, h) {
+  const r = readOf(market, key, name, h);
+  if (!r) return '';
+  const when = r.at ? new Date(r.at).toLocaleString('en-US', { ...ET, ...(new Date(r.at).toDateString() === new Date().toDateString() ? {} : { month: 'numeric', day: 'numeric' }), hour: 'numeric', minute: '2-digit' }) : '';
+  const ask = repoUrl('ask-claude.yml');
+  return `<div class="read"><b>${r.by === 'claude' ? `Claude's read${when ? ` <span>at ${when}</span>` : ''}` : 'Quick read'}</b>${esc(r.text)}${r.by !== 'claude' && ask ? `<br><a href="${ask}" target="_blank" rel="noopener">Ask Claude for a read</a>` : ''}</div>`;
+}
 
 // Where each hit sits against its trigger: < 0 waiting, 0..chase fired, > chase chasing.
 function toTrigger(key, h) {
@@ -335,7 +364,7 @@ function hitCard(key, side, h) {
       <div class="state st-${st} ${side}"><b>${STATUS[st]}</b>${h.status_note && !h.insight ? '. ' + esc(h.status_note) : ''}</div>
       <div class="chg num ${chg >= 0 ? 'up' : 'dn'}">${signed(chg)} vs close</div>
     </div>
-    ${h.insight ? `<div class="read"><b>${h.insight_by === 'claude' ? "Claude's read" : 'Quick read'}</b>${esc(h.insight)}</div>` : ''}
+    ${readBlock('options', key, h.ticker, h)}
     ${h.earnings_before_exp ? `<div class="earn">Earnings ${h.earnings_date ? 'on ' + mmdd(h.earnings_date) + ' ' : ''}before these contracts expire</div>` : ''}
     ${priceChart(key, side, h)}
     ${h.history ? `<div class="key"><span><s style="color:var(--ink)"></s>Close</span><span><s style="color:var(--faint);border-top-style:dashed"></s>20-day MA</span><span><s style="color:var(--faint);border-top-style:dotted"></s>50-day MA</span><span><s style="color:var(--level)"></s>${level(key, h).label}</span></div>` : ''}
@@ -429,7 +458,7 @@ const apr = f => (f || 0) * 24 * 365 * 100;
 const usdShort = v => v >= 1e9 ? '$' + (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? '$' + (v / 1e6).toFixed(0) + 'M' : '$' + fmt(v, 0);
 async function loadPerps() {
   try {
-    const [r, p] = await Promise.all([fetch('data/perps.json?t=' + Date.now(), { cache: 'no-store' }), fetch('data/perps_paper.json?t=' + Date.now(), { cache: 'no-store' })]);
+    const [r, p] = await Promise.all([fetch('data/perps.json?t=' + Date.now(), { cache: 'no-store' }), fetch('data/perps_paper.json?t=' + Date.now(), { cache: 'no-store' }), S.reads ? null : loadReads()]);
     if (r.ok) S.pdata = await r.json();
     if (p.ok) S.ppaper = await p.json();
   } catch (e) {}
@@ -458,7 +487,7 @@ function perpsCard(key, side, h) {
       <div class="state st-${st} ${side}"><b>${STATUS[st]}</b> ${side}${h.insight ? '' : h.status_note ? '. ' + esc(h.status_note) : ''}</div>
       <div class="chg num ${(lv.change_24h_pct ?? 0) >= 0 ? 'up' : 'dn'}">${signed(lv.change_24h_pct)} in 24h</div>
     </div>
-    ${h.insight ? `<div class="read"><b>${h.insight_by === 'claude' ? "Claude's read" : 'Quick read'}</b>${esc(h.insight)}</div>` : ''}
+    ${readBlock('perps', key, h.coin, h)}
     ${h.wide_spread ? `<div class="earn">The spread is wide (${fmt(lv.spread_bps, 1)} bps), so paper trading skips it</div>` : ''}
     <div class="facts"><span>Open interest <b>${usdShort(lv.oi_usd || 0)}</b></span><span>24h volume <b>${usdShort(lv.vol24_usd || 0)}</b></span><span>Spread <b>${lv.spread_bps == null ? '—' : fmt(lv.spread_bps, 1) + ' bps'}</b></span><span>Max leverage <b>${lv.max_leverage}×</b></span><span>1h range <b>${fmt(m.atr_pct, 2)}%</b></span></div>
     ${chart}
@@ -603,6 +632,7 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
     const r = await fetch('data/results.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     S.data = await r.json();
+    await loadReads();
     try { const pr = await fetch('data/paper.json?t=' + Date.now(), { cache: 'no-store' }); if (pr.ok) S.paper = await pr.json(); } catch (e) {}
   } catch (e) {
     if (window.EMBEDDED_RESULTS) { S.data = window.EMBEDDED_RESULTS; S.paper = window.EMBEDDED_PAPER; }
