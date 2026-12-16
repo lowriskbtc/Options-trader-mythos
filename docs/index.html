@@ -531,14 +531,10 @@ function renderPerps() {
   for (const [key, s] of Object.entries(d.scans)) for (const h of s.hits) pts.push({ key, up: s.side === 'long', t: h.coin, st: h.status, v: h.past_trigger_atr ?? 0 });
   drawMap(pts, { lo: -2, hi: 2, chase: d.watch?.chase_atr ?? 0.5, unit: ' ATR', ticks: [-2, -1, 0, 1, 2],
     note: 'Distance from the current price to the level that triggers the trade, in ATRs (a typical hour’s range).' });
-  if (!d.scans[S.ptab]?.hits.length) { const first = Object.keys(d.scans).find(k => d.scans[k].hits.length); if (first) S.ptab = first; }
+  if (!S.pPicked && !d.scans[S.ptab]?.hits.length) { const first = Object.keys(d.scans).find(k => d.scans[k].hits.length); if (first) S.ptab = first; }
   $('scans').innerHTML = Object.entries(d.scans).map(([k, s]) =>
     `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.ptab}"><b class="num">${s.hits.length}</b><span>${(PSCAN[k] || [s.label])[0]}<br>${(PSCAN[k] || ['', s.side + 's'])[1]}</span></button>`).join('');
   $('tAct').setAttribute('aria-pressed', S.act);
-  if (!d.scans[S.ptab]?.hits.length) {   // open on a scan that has setups
-    const first = Object.keys(d.scans).find(k => d.scans[k].hits.length);
-    if (first) S.ptab = first;
-  }
   const scan = d.scans[S.ptab] || Object.values(d.scans)[0], key = d.scans[S.ptab] ? S.ptab : Object.keys(d.scans)[0];
   let hits = scan.hits;
   if (S.act) hits = hits.filter(h => h.status === 'ready' || h.status === 'triggered');
@@ -592,7 +588,7 @@ document.addEventListener('click', e => {
   const view = e.target.closest('[data-view]');
   if (view) { S.view = view.dataset.view; store('view', S.view); render(); if (S.view === 'perps' && !S.pdata) loadPerps(); return; }
   const tab = e.target.closest('[data-tab]');
-  if (tab) { if (S.view === 'perps') { S.ptab = tab.dataset.tab; store('ptab', S.ptab); } else { S.tab = tab.dataset.tab; store('tab', S.tab); } render(); return; }
+  if (tab) { if (S.view === 'perps') { S.ptab = tab.dataset.tab; S.pPicked = true; store('ptab', S.ptab); } else { S.tab = tab.dataset.tab; store('tab', S.tab); } render(); return; }
   const cp = e.target.closest('[data-sym]');
   if (cp) navigator.clipboard?.writeText(cp.dataset.sym).then(() => toast('Copied ' + cp.dataset.sym)).catch(() => {});
 });
