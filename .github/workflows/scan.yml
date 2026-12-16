@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto = pick from the clock (off-hours runs use the close scan)"
+        description: "auto = pick from the clock (off-hours runs use the close scan); scheduled = same, but skip repeats like a timed run"
         type: choice
-        options: [auto, close, premarket, open, monitor]
+        options: [auto, scheduled, close, premarket, open, monitor]
         default: auto
 
 permissions:
@@ -45,8 +45,9 @@ jobs:
 
       - name: Run scan
         env:
-          MODE: ${{ github.event.inputs.mode || 'auto' }}
-          SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+          # "scheduled" is for an outside timer (cron-job.org): it acts like GitHub's own schedule
+          MODE: ${{ (github.event.inputs.mode == 'scheduled' || !github.event.inputs.mode) && 'auto' || github.event.inputs.mode }}
+          SCHEDULED: ${{ (github.event_name == 'schedule' || github.event.inputs.mode == 'scheduled') && '--scheduled' || '' }}
         run: python -m scanner.run --mode "$MODE" $SCHEDULED
 
       - name: Publish results
