@@ -8,9 +8,9 @@ on:
     #   ~10:05 AM ET -> open (live price + option quotes)
     #   ~4:20 PM ET  -> close (setups on finished candles)
     #   hourly in market hours -> monitor (current prices, statuses, paper positions)
-    - cron: "5 13,14,15 * * 1-5"
-    - cron: "20 20,21 * * 1-5"
-    - cron: "35 16,17,18,19 * * 1-5"
+    # GitHub skips some scheduled runs, so this fires every 20 minutes from ~8 AM to ~5:40 PM ET;
+    # the scanner turns each firing into the right run and skips repeats.
+    - cron: "*/20 12-21 * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
@@ -57,5 +57,4 @@ jobs:
           git add docs/data
           git diff --cached --quiet && exit 0
           git commit -m "scan $(date -u +'%Y-%m-%d %H:%M UTC')"
-          git pull --rebase
-          git push
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done

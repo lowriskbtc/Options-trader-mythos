@@ -1,0 +1,16 @@
+{
+  "enabled": false,
+  "starting_cash": 10000,
+  "margin_per_trade": 500,
+  "leverage": 3,
+  "max_open_positions": 4,
+  "enter_on": [
+    "triggered"
+  ],
+  "stop_atr": 1.5,
+  "target_atr": 3.0,
+  "max_hold_hours": 48,
+  "taker_fee_bps": 4.5,
+  "exit_if_invalid": true,
+  "reentry_cooldown_hours": 12
+}

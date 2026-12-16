@@ -126,11 +126,15 @@ SYSTEM = (
 
 
 def claude_reads(results, key=None, timeout=40):
+    return claude_json(_facts(results), SYSTEM, key, timeout)
+
+
+def claude_json(rows, system, key=None, timeout=40, by="ticker"):
+    """Send rows of facts, get back {name: read}. Empty when there is no key or no rows."""
     key = key or os.environ.get("ANTHROPIC_API_KEY")
-    rows = _facts(results)
     if not key or not rows:
         return {}
-    body = json.dumps({"model": MODEL, "max_tokens": 1500, "system": SYSTEM,
+    body = json.dumps({"model": MODEL, "max_tokens": 1500, "system": system,
                        "messages": [{"role": "user", "content": json.dumps(rows)}]}).encode()
     req = urllib.request.Request(API_URL, data=body, method="POST", headers={
         "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})

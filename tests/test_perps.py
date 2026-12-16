@@ -1,0 +1,122 @@
+import datetime as dt
+
+import pandas as pd
+
+from perps import paper
+from perps.setups import status, past_trigger_atr
+
+NOW = dt.datetime(2026, 12, 16, 15, 0, tzinfo=dt.timezone.utc)
+MS = int(NOW.timestamp() * 1000)
+
+
+def m(**kw):
+    base = dict(price=100.0, sma20=99.0, sma50=95.0, atr=1.0, next_high20=101.0, next_low20=94.0, rsi=60, vol_ratio=1.2, atr_pct=1.0)
+    base.update(kw)
+    return base
+
+
+def test_status_long_and_short():
+    assert status("breakout_long", m(), 100.5)[0] == "ready"
+    assert status("breakout_long", m(), 101.3)[0] == "triggered"
+    assert status("breakout_long", m(), 102.0)[0] == "gapped"
+    assert status("breakout_long", m(), 94.0)[0] == "invalid"
+    s = m(sma50=105.0, sma20=101.0)
+    assert status("breakdown_short", s, 95.0)[0] == "ready"
+    assert status("breakdown_short", s, 93.8)[0] == "triggered"
+    assert status("breakdown_short", s, 106.0)[0] == "invalid"
+    assert past_trigger_atr("breakdown_short", s, 93.0) == 1.0
+    # failed rally: trigger 0.5 ATR under the 20 MA
+    r = m(price=100.0, sma20=100.0, sma50=104.0)
+    assert status("rally_short", r, 99.8)[0] == "ready"
+    assert status("rally_short", r, 99.4)[0] == "triggered"
+    assert status("rally_short", r, 101.5)[0] == "invalid"
+
+
+class FakeHL:
+    def __init__(self, bars):
+        self.bars = bars   # list of (low, high)
+
+    def candles(self, coin, interval, start, end):
+        rows = [{"t": MS - (len(self.bars) - i) * 900_000, "Low": lo, "High": hi} for i, (lo, hi) in enumerate(self.bars)]
+        return pd.DataFrame(rows)
+
+
+MK = {"BTC": {"coin": "BTC", "mid": 100.0, "mark": 100.0, "impact_ask": 100.05, "impact_bid": 99.95, "funding_hr": 0.0001, "max_leverage": 40}}
+
+
+def results(status="triggered", side="long", key="breakout_long"):
+    return {"scans": {key: {"label": "Breakout", "side": side, "hits": [{"coin": "BTC", "status": status, "metrics": m(atr=1.0)}]}}}
+
+
+def S(**kw):
+    return {**paper.DEFAULTS, "enabled": True, **kw}
+
+
+def open_one(tmp, side="long", key="breakout_long"):
+    path = str(tmp / "p.json")
+    st = paper.step(FakeHL([]), results(side=side, key=key), MK, NOW, S(), path)
+    return path, st
+
+
+def test_entry_at_impact_price_with_fee(tmp_path):
+    path, st = open_one(tmp_path)
+    p = st["positions"][0]
+    assert p["entry"] == 100.05 and p["lev"] == 3 and abs(p["size"] - 1500 / 100.05) < 1e-9
+    assert round(p["stop"], 4) == round(100.05 - 1.5, 4) and round(p["target"], 4) == round(100.05 + 3, 4)
+    assert round(st["cash"], 4) == round(10000 - 500 - 1500 * 0.00045, 4)
+    (tmp_path / "s").mkdir()
+    _, sh = open_one(tmp_path / "s", side="short", key="breakdown_short")
+    q = sh["positions"][0]
+    assert q["entry"] == 99.95 and q["stop"] > q["entry"] > q["target"] and q["liq"] > q["stop"]
+
+
+def test_stop_caught_between_runs_and_stop_wins_ties(tmp_path):
+    path, _ = open_one(tmp_path)
+    later = NOW + dt.timedelta(minutes=30)
+    st = paper.step(FakeHL([(99.9, 100.2), (98.4, 103.2)]), results(status="ready"), MK, later, S(), path)
+    c = st["closed"][0]
+    assert c["reason"].startswith("stop") and c["exit"] == c["stop"] and c["pnl"] < 0
+
+
+def test_target_and_funding(tmp_path):
+    path, _ = open_one(tmp_path)
+    later = NOW + dt.timedelta(hours=2)
+    st = paper.step(FakeHL([(100.0, 100.5), (100.4, 103.2)]), results(status="gapped"), MK, later, S(), path)
+    c = st["closed"][0]
+    assert c["reason"].startswith("target") and c["pnl"] > 0
+    assert c["funding_paid"] > 0          # long pays positive funding: 0.01%/h x 2h x ~$1500
+
+
+def test_short_receives_positive_funding_and_time_exit(tmp_path):
+    (tmp_path / "s").mkdir()
+    path, _ = open_one(tmp_path / "s", side="short", key="breakdown_short")
+    later = NOW + dt.timedelta(hours=49)
+    st = paper.step(FakeHL([(99.5, 100.3)]), results(status="ready", side="short", key="breakdown_short"), MK, later, S(), path)
+    c = st["closed"][0]
+    assert c["reason"] == "held 48 hours" and c["funding_paid"] < 0 and c["exit"] == 100.05
+
+
+def test_liquidation_before_stop_when_leverage_is_high(tmp_path):
+    path = str(tmp_path / "p.json")
+    paper.step(FakeHL([]), results(), {"BTC": {**MK["BTC"], "max_leverage": 20}}, NOW, S(leverage=20, stop_atr=10), path)
+    st = paper.step(FakeHL([(94.0, 100.1)]), results(status="ready"), MK, NOW + dt.timedelta(minutes=20), S(leverage=20, stop_atr=10), path)
+    c = st["closed"][0]
+    assert c["reason"] == "liquidated" and c["pnl"] <= -500
+
+
+def test_invalid_exit_cooldown_and_off(tmp_path):
+    path, _ = open_one(tmp_path)
+    st = paper.step(FakeHL([(99.9, 100.3)]), results(status="invalid"), MK, NOW + dt.timedelta(minutes=20), S(), path)
+    assert st["closed"][0]["reason"] == "setup turned invalid"
+    st = paper.step(FakeHL([]), results(), MK, NOW + dt.timedelta(minutes=40), S(), path)
+    assert not st["positions"]            # cooldown keeps it from buying back
+    st = paper.step(FakeHL([]), results(), MK, NOW + dt.timedelta(hours=20), S(enabled=False), path)
+    assert not st["positions"]
+
+
+def test_toggle(tmp_path):
+    sp, stp = str(tmp_path / "s.json"), str(tmp_path / "st.json")
+    paper.toggle("on", sp, stp)
+    assert paper.load_settings(sp)["enabled"]
+    paper.toggle("reset", sp, stp)
+    assert paper.load_state(paper.load_settings(sp), stp)["cash"] == 10000

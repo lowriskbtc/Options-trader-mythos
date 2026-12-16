@@ -3,6 +3,11 @@ name: paper
 on:
   workflow_dispatch:
     inputs:
+      account:
+        description: "Which paper account"
+        type: choice
+        options: ["options", "perps"]
+        default: "options"
       action:
         description: "on = start paper trading, off = stop new trades (open ones are still managed), reset = clear the paper account"
         type: choice
@@ -28,13 +33,16 @@ jobs:
       - name: Switch paper trading
         env:
           ACTION: ${{ github.event.inputs.action }}
-        run: python -m scanner.paper "$ACTION"
+          ACCOUNT: ${{ github.event.inputs.account }}
+        run: |
+          if [ "$ACCOUNT" = "perps" ]; then python -c "import sys; from perps.paper import toggle; toggle(sys.argv[1])" "$ACTION"
+          else python -m scanner.paper "$ACTION"; fi
       - name: Save
         run: |
           git config user.name "scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add paper_settings.json docs/data/paper.json 2>/dev/null || git add paper_settings.json
+          git add paper_settings.json perps_settings.json docs/data
           git diff --cached --quiet && exit 0
-          git commit -m "paper trading: ${{ github.event.inputs.action }}"
+          git commit -m "paper trading (${{ github.event.inputs.account }}): ${{ github.event.inputs.action }}"
           git pull --rebase
           git push
