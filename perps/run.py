@@ -76,6 +76,8 @@ def scan(hl, now):
         out[key] = {"label": SCANS[key]["label"], "side": SCANS[key]["side"], "hits": hits}
     return {"generated_at": now.isoformat(), "interval": C.INTERVAL, "data_source": hl.name,
             "sample": isinstance(hl, MockHL), "universe_size": len(coins), "scanned": scanned,
+            "markets_total": len(mk_all), "markets_liquid": len(liquid),
+            "top_volume": [[m["coin"], round(m["vol24_usd"] or 0)] for m in sorted(mk_all, key=lambda m: -(m["vol24_usd"] or 0))[:8]],
             "scans": out, "errors": errors[:20],
             "rsi_bands": {k: [getattr(C, n)["rsi_min"], getattr(C, n)["rsi_max"]] for k, n in
                           [("breakout_long", "BREAKOUT"), ("pullback_long", "PULLBACK"), ("breakdown_short", "BREAKDOWN"), ("rally_short", "RALLY")]},
