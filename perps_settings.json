@@ -1,5 +1,5 @@
 {
-  "enabled": false,
+  "enabled": true,
   "starting_cash": 10000,
   "margin_per_trade": 500,
   "leverage": 3,
