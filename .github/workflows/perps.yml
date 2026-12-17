@@ -31,7 +31,7 @@ jobs:
         run: |
           git config user.name "scanner-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/perps.json docs/data/perps_paper.json
+          git add docs/data/perps.json docs/data/perps_paper.json docs/data/logs
           git diff --cached --quiet && exit 0
           git commit -m "perps $(date -u +'%Y-%m-%d %H:%M UTC')"
           for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
