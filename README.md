@@ -64,12 +64,13 @@ The results are only as good as Yahoo's quotes: they are delayed about 15 minute
 
 The dashboard's **Crypto perps** tab runs the same idea on Hyperliquid perpetuals. Every 15 minutes, around the clock, it scans 1-hour candles.
 
-- **Markets:** perps with over $5M traded in the last 24 hours (up to 40), plus BTC, ETH, SOL, HYPE, XRP, DOGE, ADA and LINK, the 8 that Robinhood also lists.
+- **Markets:** perps with over $2M traded in the last 24 hours (up to 50), plus BTC, ETH, SOL, HYPE, XRP, DOGE, ADA and LINK, the 8 that Robinhood also lists.
 - **Setups:**
-  - Breakout (long): above the 50-hour MA, within 1 ATR under the 20-hour high, bands squeezed, volume rising, RSI 55–70.
-  - Pullback (long): uptrend, within 0.5 ATR of the 20-hour MA, RSI 40–50, lighter volume.
-  - Breakdown (short): the mirror of Breakout, with RSI 30–45.
-  - Failed rally (short): downtrend, within 0.5 ATR of the 20-hour MA, RSI 50–60, lighter volume.
+  - Breakout (long): above the 50-hour MA, within 1.5 ATR under the 20-hour high, bands in the lowest 40% of their range, volume steady or rising, RSI 50–72.
+  - Pullback (long): uptrend, within 0.8 ATR of the 20-hour MA, RSI 38–55, volume not surging.
+  - Breakdown (short): the mirror of Breakout, with RSI 28–50.
+  - Failed rally (short): downtrend, within 0.8 ATR of the 20-hour MA, RSI 45–62, volume not surging.
+  - These are the loosened "loose-1" rules, set to collect paper-trade data. The stricter originals are in comments in `perps/config.py`, and every paper trade saves its rules version and entry numbers (RSI, ATR, band rank, volume, funding, market mood) so the rules can be tightened from results.
 - **Distances in ATRs:** distances are measured in ATRs (a typical hour's range), so the same rule fits BTC and a $0.40 coin.
 - **Live data:** Hyperliquid's public API is live (no 15-minute delay) and needs no key or wallet.
 - **Market mood:** a panel at the top of the tab scores the whole market from −100 (risk-off) to +100 (risk-on), as the average of four parts: how many perps are up in 24 hours (every perp with over $1M traded), how many scanned markets sit above their 50-hour MA, where BTC sits against its 20- and 50-hour MAs, and open-interest-weighted funding. It keeps a 24-hour history and shows BTC, ETH, open interest and the daily Crypto Fear & Greed Index (alternative.me, free). It describes the market; it isn't a trade signal. Settings are in `perps/sentiment.py`.

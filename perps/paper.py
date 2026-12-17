@@ -153,6 +153,17 @@ def manage(st, s, hl, results, markets, now):
             _close(st, s, p, exit_px, now, "setup turned invalid")
 
 
+def _entry_facts(h, mk, results):
+    """The numbers behind an entry, kept with the trade so the rules can be tuned from results."""
+    from . import config as C
+    m, live, mood = h["metrics"], h.get("live") or {}, results.get("sentiment") or {}
+    r = lambda v, n=3: None if v is None else round(float(v), n)
+    return {"rules": C.RULES, "rsi": r(m.get("rsi"), 1), "atr_pct": r(m.get("atr_pct")), "bb_rank": r(m.get("bb_rank"), 1),
+            "vol_ratio": r(m.get("vol_ratio")), "past_trigger_atr": r(h.get("past_trigger_atr")),
+            "funding_apr_pct": r((mk.get("funding_hr") or 0) * 24 * 365 * 100, 1), "spread_bps": r(live.get("spread_bps"), 2),
+            "vol24_usd": r(mk.get("vol24_usd"), 0), "mood": mood.get("score"), "mood_label": mood.get("label")}
+
+
 def enter(st, s, results, markets, now):
     if not s["enabled"]:
         return
@@ -183,7 +194,7 @@ def enter(st, s, results, markets, now):
                  "liq": fill * (1 - d * (1 / lev - mm)), "stop_atr": s["stop_atr"], "target_atr": s["target_atr"],
                  "atr": a, "opened": now.isoformat(), "opened_ms": int(now.timestamp() * 1000),
                  "funding_paid": 0.0, "mark": fill, "why": h.get("insight"),
-                 "label": f"{coin} {side} {lev}x"}
+                 "label": f"{coin} {side} {lev}x", "at_entry": _entry_facts(h, mk, results)}
             st["next_id"] += 1
             st["cash"] -= margin + fee
             st["positions"].append(p)
