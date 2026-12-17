@@ -8,12 +8,16 @@ Each run (every ~15 minutes):
   3. closes on the time limit or when the setup turns invalid
   4. if paper trading is on, opens positions on setups that just triggered
 
-Fills: market entries at Hyperliquid's impact price (what a real taker order would pay),
-taker fee on both sides.
+Fills: market entries at Hyperliquid's impact price (what a real taker order would pay), taker fee
+on both sides. Stop and target exits fill at the level (or at the candle's open if it gapped through)
+minus exit_slippage_bps, as a stop-market order would. Every closed trade is appended to
+docs/data/logs/perps_trades.jsonl with its full detail (see scanner/tradelog.py).
 """
 import datetime as dt
 import json
 import os
+
+from scanner import tradelog as TL
 
 SETTINGS_PATH = "perps_settings.json"
 STATE_PATH = "docs/data/perps_paper.json"
@@ -29,6 +33,7 @@ DEFAULTS = {
     "target_atr": 3.0,             # target this many ATRs from entry (2R)
     "max_hold_hours": 48,
     "taker_fee_bps": 4.5,          # Hyperliquid base taker fee
+    "exit_slippage_bps": 5,        # stop and target exits fill this much worse than the level
     "exit_if_invalid": True,
     "reentry_cooldown_hours": 12,
 }
@@ -87,7 +92,57 @@ def equity(st):
     return st["cash"] + sum(p["margin"] + upnl(p, p.get("mark", p["entry"])) for p in st["positions"])
 
 
-def _close(st, s, p, price, now, reason):
+LOG_DIR = TL.LOG_DIR   # set by step() next to the state file
+
+
+def _iso_ms(ms):
+    return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).isoformat() if ms else None
+
+
+def trade_row(p, done, s=None):
+    """One closed trade, flattened for analysis. Works for trades closed before this log existed."""
+    d = _dir(p)
+    entry, exitp = p["entry"], done["exit"]
+    risk = abs(entry - p["stop"]) * p["size"]
+    gross = upnl(p, exitp)
+    fees = p["entry_fee"] + done.get("exit_fee", 0.0)
+    hi, lo = p.get("hi"), p.get("lo")
+    best, worst = (hi, lo) if d == 1 else (lo, hi)
+    mv = lambda x: None if x is None else (x - entry) * d
+    atr = p.get("atr") or None
+    opened = dt.datetime.fromisoformat(p["opened"])
+    closed_at = done.get("exit_bar_time") or done["exit_time"]
+    hold = (dt.datetime.fromisoformat(closed_at) - opened).total_seconds() / 3600
+    return {
+        "market": "perps", "id": p["id"], "rules": (p.get("at_entry") or {}).get("rules"),
+        "coin": p["coin"], "setup": p["setup"], "side": p["side"], "lev": p["lev"],
+        "opened": p["opened"], "closed": closed_at, "logged": done["exit_time"], "hold_hours": TL.rnd(hold, 2),
+        "entry": entry, "exit": exitp, "stop": p["stop"], "target": p["target"], "liq": p["liq"],
+        "stop_atr": p["stop_atr"], "target_atr": p["target_atr"], "atr": atr,
+        "size": p["size"], "notional": TL.rnd(entry * p["size"], 2), "margin": p["margin"],
+        "entry_fee": TL.rnd(p["entry_fee"]), "exit_fee": TL.rnd(done.get("exit_fee")),
+        "funding": TL.rnd(p["funding_paid"]), "costs": TL.rnd(fees + p["funding_paid"]),
+        "exit_slippage_bps": done.get("exit_slippage_bps"),
+        "gross_pnl": TL.rnd(gross, 2), "net_pnl": done["pnl"], "pnl_pct_margin": done["pnl_pct"],
+        "risk_usd": TL.rnd(risk, 2), "r": TL.rnd(done["pnl"] / risk, 3) if risk else None,
+        "move_pct": TL.rnd(mv(exitp) / entry * 100, 3),
+        "mfe_pct": TL.rnd(mv(best) / entry * 100, 3) if best is not None else None,
+        "mae_pct": TL.rnd(mv(worst) / entry * 100, 3) if worst is not None else None,
+        "mfe_atr": TL.rnd(mv(best) / atr, 3) if best is not None and atr else None,
+        "mae_atr": TL.rnd(mv(worst) / atr, 3) if worst is not None and atr else None,
+        "reason": done["reason"], "exit_kind": _kind(done["reason"]), "win": done["pnl"] > 0,
+        "features": p.get("at_entry") or {}, "why": p.get("why"),
+    }
+
+
+def _kind(reason):
+    for k in ("target", "stop", "liquidated", "invalid", "held"):
+        if k in reason:
+            return {"held": "time"}.get(k, k)
+    return "other"
+
+
+def _close(st, s, p, price, now, reason, bar_ms=None, slip_bps=None):
     fee = abs(price * p["size"]) * s["taker_fee_bps"] / 10_000
     gross = upnl(p, price)
     st["cash"] += p["margin"] + gross - fee
@@ -98,25 +153,48 @@ def _close(st, s, p, price, now, reason):
     st["positions"].remove(p)
     done = {**p, "exit": price, "exit_time": now.isoformat(), "reason": reason, "pnl": round(pnl, 2),
             "pnl_pct": round(pnl / p["margin"] * 100, 1), "exit_fee": round(fee, 4)}
+    if bar_ms:
+        done["exit_bar_time"] = _iso_ms(bar_ms)
+    if slip_bps is not None:
+        done["exit_slippage_bps"] = slip_bps
     for k in ("mark", "mark_time"):
         done.pop(k, None)
     st["closed"].insert(0, done)
+    try:
+        TL.append(os.path.join(LOG_DIR, "perps_trades.jsonl"), [trade_row(p, done, s)])
+    except Exception as e:
+        print(f"trade log failed: {type(e).__name__}: {e}")
     _event(st, now, f"Closed {p['label']} at {_px(price)}: {reason}, "
                     f"{'+' if pnl >= 0 else '−'}${abs(pnl):,.2f} ({'+' if pnl >= 0 else '−'}{abs(done['pnl_pct']):.1f}% on margin)")
 
 
-def _walk(p, bars):
-    """First exit touched in the candles since the last check: (price, reason) or None."""
+def _track(p, hi, lo):
+    """Highest and lowest price seen while the position was open (for best/worst move)."""
+    p["hi"] = max(p.get("hi", p["entry"]), hi)
+    p["lo"] = min(p.get("lo", p["entry"]), lo)
+
+
+def _walk(p, bars, slip_bps=0.0):
+    """First exit touched in the candles since the last check: (price, reason, bar ms) or None.
+    Stops fill at the level, or at the open if the candle opened past it, then slippage on top."""
     d = _dir(p)
+    slip = slip_bps / 10_000
     for _, b in bars.iterrows():
         lo, hi = float(b["Low"]), float(b["High"])
+        op = float(b["Open"]) if "Open" in b and b["Open"] == b["Open"] else None
         worst, best = (lo, hi) if d == 1 else (hi, lo)
+        t = int(b["t"]) if "t" in b else None
         if (worst - p["liq"]) * d <= 0 and (p["liq"] - p["stop"]) * d >= 0:   # liquidation comes before the stop
-            return p["liq"], "liquidated"
+            _track(p, hi, lo)
+            return p["liq"], "liquidated", t
         if (worst - p["stop"]) * d <= 0:
-            return p["stop"], f"stop {p['stop_atr']:g} ATR hit"
+            _track(p, hi, lo)
+            level = op if op is not None and (op - p["stop"]) * d < 0 else p["stop"]   # gapped through the stop
+            return level * (1 - d * slip), f"stop {p['stop_atr']:g} ATR hit", t
         if (best - p["target"]) * d >= 0:
-            return p["target"], f"target {p['target_atr']:g} ATR reached"
+            _track(p, hi, lo)
+            return p["target"] * (1 - d * slip), f"target {p['target_atr']:g} ATR reached", t
+        _track(p, hi, lo)
     return None
 
 
@@ -129,7 +207,7 @@ def manage(st, s, hl, results, markets, now):
         bars = hl.candles(p["coin"], "15m", last, now_ms)
         if bars is not None and len(bars):
             bars = bars[bars["t"] >= last]          # only candles that opened after the last check (or the entry)
-            hit = _walk(p, bars)
+            hit = _walk(p, bars, s.get("exit_slippage_bps", 0))
         else:
             hit = None
         hours = max(0.0, (now_ms - last) / 3_600_000)
@@ -141,8 +219,9 @@ def manage(st, s, hl, results, markets, now):
         p["checked_ms"] = now_ms
         p["mark"], p["mark_time"] = mark, now.isoformat()
         if hit:
-            _close(st, s, p, hit[0], now, hit[1])
+            _close(st, s, p, hit[0], now, hit[1], hit[2], s.get("exit_slippage_bps") if hit[1] != "liquidated" else None)
             continue
+        _track(p, mark, mark)
         held_h = (now_ms - p["opened_ms"]) / 3_600_000
         exit_px = (mk.get("impact_bid") if p["side"] == "long" else mk.get("impact_ask")) or mark
         if held_h >= s["max_hold_hours"]:
@@ -204,8 +283,13 @@ def enter(st, s, results, markets, now):
 
 
 def step(hl, results, markets, now, settings=None, path=STATE_PATH):
+    global LOG_DIR
+    LOG_DIR = os.path.join(os.path.dirname(path) or ".", "logs")
     s = settings or load_settings()
     st = load_state(s, path)
+    log = os.path.join(LOG_DIR, "perps_trades.jsonl")
+    if st["closed"] and not os.path.exists(log):        # first run with the log: record earlier trades
+        TL.append(log, [trade_row(c, c) for c in reversed(st["closed"])])
     if st["positions"]:
         manage(st, s, hl, results, markets, now)
     enter(st, s, results, markets, now)

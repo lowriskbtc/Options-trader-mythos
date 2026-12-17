@@ -130,6 +130,14 @@
   .st-ready b{color:var(--level)} .st-triggered.call b{color:var(--call)} .st-triggered.put b{color:var(--put)}
   .st-gapped b{color:var(--amber)} .st-invalid b{color:var(--faint)}
   .dropped{margin-top:16px}
+  .results{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+  .results p{font-size:14px;line-height:1.45;margin-top:6px}
+  .results .verdict{font-weight:600}
+  .results table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+  .results td,.results th{padding:6px 4px;text-align:right}
+  .results td:first-child,.results th:first-child{text-align:left}
+  .results .links{display:block;font-size:13px;line-height:1.6;margin-top:10px;color:var(--muted)}
+  .results .links a{display:inline;color:var(--level);font-weight:600}
   .dropped>summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);padding:10px 0;min-height:44px;display:flex;align-items:center}
   .dropped>summary span{font-weight:400;margin-left:6px}
   .chg{text-align:right;font-size:14px}
@@ -245,6 +253,41 @@ const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: '
     $('runBtn').href = wf + 'scan.yml'; $('askBtn').href = wf + 'ask-claude.yml';
   } else $('runBtn').hidden = $('askBtn').hidden = true;
 })();
+
+// Results of closed paper trades: is there an edge yet, or is it noise?
+// perps: per-trade R (net P&L over the dollars at risk to the stop); options: % return on cost.
+function resultsBlock(closed, market) {
+  if (!closed.length) return '';
+  const unit = market === 'perps' ? 'R' : '%';
+  const val = c => market === 'perps' ? (c.pnl / (Math.abs(c.entry - c.stop) * c.size || 1)) : c.pnl_pct;
+  const costs = c => market === 'perps' ? (c.entry_fee || 0) + (c.exit_fee || 0) + (c.funding_paid || 0) : 0.06 * (c.qty || 0);
+  const stats = list => {
+    const v = list.map(val), n = v.length, mean = v.reduce((a, b) => a + b, 0) / n;
+    const sd = n > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : null;
+    const half = sd != null ? 1.96 * sd / Math.sqrt(n) : null;
+    const won = list.filter(c => c.pnl > 0), lost = list.filter(c => c.pnl <= 0);
+    const gw = won.reduce((a, c) => a + c.pnl, 0), gl = -lost.reduce((a, c) => a + c.pnl, 0);
+    return { n, mean, low: half != null ? mean - half : null, high: half != null ? mean + half : null, won: won.length,
+      net: list.reduce((a, c) => a + c.pnl, 0), pf: gl ? gw / gl : null, avgW: won.length ? gw / won.length : null,
+      avgL: lost.length ? -gl / lost.length : null, costs: list.reduce((a, c) => a + costs(c), 0) };
+  };
+  const f = v => v == null ? '–' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(unit === 'R' ? 2 : 1) + (unit === 'R' ? 'R' : '%');
+  const a = stats(closed);
+  const verdict = a.n < 5 ? `Only ${a.n} closed trade${a.n === 1 ? '' : 's'}: far too few to judge.`
+    : a.low > 0 ? 'Positive so far, and the whole range is above zero.'
+    : a.high < 0 ? 'Negative so far, and the whole range is below zero.'
+    : 'The range still includes zero, so this could be luck either way.';
+  const groups = {};
+  for (const c of closed) (groups[c.setup || c.scan] ||= []).push(c);
+  const rows = Object.entries(groups).sort((x, y) => y[1].length - x[1].length).map(([k, l]) => { const g = stats(l);
+    return `<tr><td>${esc((PSCAN[k] || [SCAN_NAME[k] || k])[0])}</td><td class="num">${g.n}</td><td class="num">${Math.round(g.won / g.n * 100)}%</td><td class="num">${f(g.mean)}</td><td class="num">${sMoney(g.net)}</td></tr>`; }).join('');
+  const file = market === 'perps' ? 'perps' : 'options';
+  return `<div class="results"><h3>Results so far</h3>
+    <p class="verdict">${verdict}</p>
+    <p>Average per trade ${f(a.mean)}${a.low != null ? `, likely range ${f(a.low)} to ${f(a.high)}` : ''}. Won ${a.won} of ${a.n} (${Math.round(a.won / a.n * 100)}%), profit factor ${a.pf != null ? a.pf.toFixed(2) : '–'}, average win ${a.avgW != null ? sMoney(a.avgW) : '–'}, average loss ${a.avgL != null ? sMoney(a.avgL) : '–'}. ${market === 'perps' ? 'Fees and funding' : 'Fees'} paid: ${money(a.costs)}, already taken out of every number here. It usually takes 30 or more trades per setup to tell skill from luck.</p>
+    <table><thead><tr><th>Setup</th><th>Trades</th><th>Won</th><th>Avg</th><th>Net</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="links">Full logs for analysis: <a href="data/logs/${file}_trades.jsonl" download>trades</a>, <a href="data/logs/${file}_signals.jsonl" download>every setup seen</a>, <a href="data/logs/${file}_labels.jsonl" download>what price did next</a></div></div>`;
+}
 
 // Setups that broke today are folded under "Dropped" so the list shows only live ones.
 const live = hits => hits.filter(h => h.status !== 'invalid');
@@ -474,6 +517,7 @@ function renderPaper(pp) {
     ${equityCurve(pp.equity, start)}
     <h3>Open positions</h3>${posHtml}
     ${closed ? `<h3>Closed trades, ${sMoney(realized)} total</h3><table class="trades"><tbody>${closed}</tbody></table>` : ''}
+    ${resultsBlock(pp.closed, 'options')}
     ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}
     ${url ? `<p class="lead" style="margin-top:14px"><a href="${url}" target="_blank" rel="noopener" style="color:var(--muted)">Reset the paper account</a> from the same page by picking reset.</p>` : ''}`;
 }
@@ -570,6 +614,7 @@ function renderPerpsPaper(pp) {
     ${equityCurve(pp.equity, start)}
     <h3>Open positions</h3>${pos}
     ${closed ? `<h3>Closed trades, ${sMoney(realized)} total</h3><table class="trades"><tbody>${closed}</tbody></table>` : ''}
+    ${resultsBlock(pp.closed, 'perps')}
     ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}
     ${url ? `<p class="lead" style="margin-top:14px">To turn it on, off or reset, <a href="${url}" target="_blank" rel="noopener" style="color:var(--muted)">run the paper workflow</a> and pick <b>perps</b>.</p>` : ''}`;
 }

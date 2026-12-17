@@ -113,3 +113,17 @@ python -m scanner.run --mock --mode open   # sample data, no network
 python -m pytest -q tests
 cd docs && python -m http.server   # open http://localhost:8000
 ```
+
+## Research logs (for tuning and ML)
+
+Every run appends to JSON Lines files in `docs/data/logs/` (one JSON object per line; they only grow, and the site publishes them). Load one with `pandas.read_json(url, lines=True)`.
+
+| File | One row per | What's in it |
+| --- | --- | --- |
+| `perps_trades.jsonl`, `options_trades.jsonl` | closed paper trade | entry and exit prices and times, hold time, stop/target, size, entry fee, exit fee, funding (perps), gross and net P&L, R multiple (perps), best and worst price while open, exit reason, the rules version, and every number the setup was entered on |
+| `perps_signals.jsonl`, `options_signals.jsonl` | setup first seen, and each status change (ready, triggered, gapped, invalid) | the setup's numbers at that moment (RSI, ATR, band squeeze, volume, distances to the averages and the 20-bar high and low, funding, open interest, spread, market mood; for options the best contract's quote), and whether paper trading entered |
+| `perps_labels.jsonl`, `options_labels.jsonl` | signal, once enough time has passed | what price did next, in the setup's direction: returns after 4/12/24/48 hours (perps, also in ATRs) or 1/3/5/10 trading days (options), the best and worst move, and for perps whether +3 ATR or −1.5 ATR came first |
+
+Join signals to labels on `sid`. The signal log covers every setup, not just the ones traded, so a model trained on it doesn't only learn from the trades the current rules happened to take.
+
+**Costs in the paper results:** perps pay Hyperliquid's 4.5 bps taker fee on entry and exit, enter at the impact price (the real cost of a market order through the book), pay or receive hourly funding, and exit stops and targets 5 bps worse than the level (at the candle's open when it gapped through the stop). Options buy at the ask, sell at the bid, and pay $0.03 a contract each way.

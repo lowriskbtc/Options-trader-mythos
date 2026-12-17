@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from . import config as C
 from . import contracts as K
+from . import signals
 from . import paper
 from . import insights
 from . import watch as W
@@ -307,6 +308,16 @@ def main(argv=None):
         st = paper.step(p, result, mode, now, paper.load_settings(a.paper_settings), a.paper_state)
         print(f"Paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
               f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
+        bought = {x["ticker"] for x in st["positions"] if x["entry_time"] == now.isoformat()}
+    else:
+        bought = set()
+    log_dir = os.path.join(os.path.dirname(a.paper_state) or ".", "logs")
+    try:                      # research log; must never stop a scan
+        logged = signals.log(result, mode, now, bought, log_dir)
+        labeled = signals.label(p, now, log_dir) if mode == "close" else []
+        print(f"Signal log: {len(logged)} new rows, {len(labeled)} labeled")
+    except Exception as e:
+        print(f"signal log failed: {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

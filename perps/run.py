@@ -24,7 +24,7 @@ def clean(o):
         return o.isoformat()
     return o
 from . import config as C
-from . import paper, reads, sentiment
+from . import paper, reads, sentiment, signals
 from .hl import HL, MockHL, INTERVAL_MS
 from .setups import ORDER, SCANS, past_trigger_atr, snapshot, status
 
@@ -139,6 +139,14 @@ def main(argv=None):
     st = paper.step(hl, res, markets, now, paper.load_settings(a.paper_settings), a.paper_state)
     print(f"Perps paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
           f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
+    log_dir = os.path.join(os.path.dirname(a.paper_state) or ".", "logs")
+    try:
+        entered = {p["coin"] for p in st["positions"] if p["opened"] == now.isoformat()}
+        logged = signals.log(res, markets, now, entered, log_dir)
+        labeled = signals.label(hl, now, log_dir)
+        print(f"Signal log: {len(logged)} new rows, {len(labeled)} labeled")
+    except Exception as e:      # the research log must never stop a scan
+        print(f"signal log failed: {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

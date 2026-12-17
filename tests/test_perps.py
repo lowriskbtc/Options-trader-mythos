@@ -1,3 +1,4 @@
+import json
 import datetime as dt
 
 import pandas as pd
@@ -75,7 +76,36 @@ def test_stop_caught_between_runs_and_stop_wins_ties(tmp_path):
     later = NOW + dt.timedelta(minutes=30)
     st = paper.step(FakeHL([(99.9, 100.2), (98.4, 103.2)]), results(status="ready"), MK, later, S(), path)
     c = st["closed"][0]
-    assert c["reason"].startswith("stop") and c["exit"] == c["stop"] and c["pnl"] < 0
+    assert c["reason"].startswith("stop") and c["pnl"] < 0
+    assert abs(c["exit"] - c["stop"] * (1 - 5 / 10_000)) < 1e-9     # stop level less 5 bps of slippage
+    rows = [json.loads(l) for l in open(tmp_path / "logs" / "perps_trades.jsonl")]
+    r = rows[-1]
+    assert r["coin"] == "BTC" and r["exit_kind"] == "stop" and not r["win"]
+    assert abs(r["r"] - (-1.0)) < 0.1                                  # about one R lost, after costs
+    assert r["mae_pct"] < 0 and r["mfe_pct"] > 0 and r["costs"] > 0 and r["features"]
+    assert r["closed"] != r["logged"]                                   # time of the candle, not of the run
+
+
+def test_stop_gap_fills_at_open(tmp_path):
+    path, _ = open_one(tmp_path)
+    later = NOW + dt.timedelta(minutes=30)
+
+    class Gap(FakeHL):
+        def candles(self, coin, interval, start, end):
+            return pd.DataFrame([{"t": start, "Open": 97.0, "Low": 96.5, "High": 97.2}])
+
+    c = paper.step(Gap([]), results(status="ready"), MK, later, S(), path)["closed"][0]
+    assert abs(c["exit"] - 97.0 * (1 - 5 / 10_000)) < 1e-9
+
+
+def test_trade_log_backfills_earlier_trades(tmp_path):
+    path, _ = open_one(tmp_path)
+    later = NOW + dt.timedelta(minutes=30)
+    paper.step(FakeHL([(98.4, 100.2)]), results(status="ready"), MK, later, S(), path)
+    log = tmp_path / "logs" / "perps_trades.jsonl"
+    log.unlink()
+    paper.step(FakeHL([]), results(status="ready"), MK, later + dt.timedelta(minutes=15), S(), path)
+    assert len(log.read_text().splitlines()) == 1
 
 
 def test_target_and_funding(tmp_path):
@@ -145,3 +175,27 @@ def test_market_sentiment():
     snaps = {"BTC": {"price": 99000, "sma20": 97000, "sma50": 96000}, "ETH": {"price": 3300, "sma20": 3200, "sma50": 3100}}
     assert sentiment.compute(up, snaps, now)["label"] == "Risk-on"
     assert sentiment.compute([], {}, now) is None
+
+
+def test_signal_log_episodes_and_labels(tmp_path):
+    from perps import signals
+    t0 = dt.datetime(2026, 12, 17, 12, 0, tzinfo=dt.timezone.utc)
+    res = lambda st: {"scans": {"breakout_long": {"side": "long", "hits": [
+        {"coin": "BTC", "status": st, "metrics": {**m(atr=1.0), "price": 100.0}}]}}, "sentiment": {"score": 5}}
+    d = str(tmp_path)
+    assert [r["event"] for r in signals.log(res("ready"), MK, t0, (), d)] == ["seen"]
+    assert signals.log(res("ready"), MK, t0 + dt.timedelta(minutes=15), (), d) == []       # nothing new
+    rows = signals.log(res("triggered"), MK, t0 + dt.timedelta(minutes=30), {"BTC"}, d)
+    assert rows[0]["event"] == "triggered" and rows[0]["entered"] and rows[0]["episode"] == 1
+    assert signals.log(res("ready"), MK, t0 + dt.timedelta(hours=5), (), d)[0]["event"] == "seen"   # new episode
+
+    class H:
+        def candles(self, coin, interval, start, end):
+            t = [start + 3_600_000 * (i + 1) for i in range(50)]
+            hi = [100.5 + i * 0.1 for i in range(50)]      # drifts up: +3 ATR by about hour 25
+            return pd.DataFrame({"t": t, "Open": hi, "High": hi, "Low": [h - 0.8 for h in hi], "Close": hi})
+
+    out = signals.label(H(), t0 + dt.timedelta(hours=60), d)
+    first = {r["sid"]: r for r in out}[1]
+    assert first["first_hit"] == "target" and first["ret_48h_atr"] > 3 and first["mae_atr"] > -1.5
+    assert len(open(tmp_path / "perps_labels.jsonl").read().splitlines()) == len(out)

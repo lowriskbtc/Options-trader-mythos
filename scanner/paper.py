@@ -15,6 +15,7 @@ import os
 
 SETTINGS_PATH = "paper_settings.json"
 STATE_PATH = "docs/data/paper.json"
+LOG_DIR = "docs/data/logs"   # set by step() next to the state file
 FEE_PER_CONTRACT = 0.03   # regulatory fees per contract, each side (Robinhood charges no commission)
 
 DEFAULTS = {
@@ -84,6 +85,41 @@ def _event(state, now, text):
     del state["events"][200:]
 
 
+def trade_row(p, done):
+    """One closed options trade, flattened for analysis (docs/data/logs/options_trades.jsonl)."""
+    from . import tradelog as TL
+    d = 1 if p["type"] == "call" else -1
+    qty, entry, exitp = p["qty"], p["entry_price"], done["exit_price"]
+    fees = FEE_PER_CONTRACT * qty * 2
+    gross = (exitp - entry) * 100 * qty
+    und0, und1 = p.get("entry_underlying"), p.get("underlying_last")
+    opened = dt.datetime.fromisoformat(p["entry_time"])
+    held = (dt.datetime.fromisoformat(done["exit_time"]) - opened).total_seconds() / 86400
+    peak, trough = p.get("peak"), p.get("trough")
+    return {
+        "market": "options", "id": p["id"], "rules": (p.get("at_entry") or {}).get("rules"),
+        "ticker": p["ticker"], "setup": p["scan"], "type": p["type"], "symbol": p["symbol"],
+        "strike": p["strike"], "expiry": p["expiry"], "qty": qty,
+        "opened": p["entry_time"], "closed": done["exit_time"], "hold_days": TL.rnd(held, 3),
+        "dte_at_entry": (dt.date.fromisoformat(p["expiry"]) - opened.date()).days,
+        "entry_price": entry, "exit_price": exitp, "fees": TL.rnd(fees, 2), "cost": p["cost"],
+        "gross_pnl": TL.rnd(gross, 2), "net_pnl": done["pnl"], "pnl_pct": done["pnl_pct"],
+        "win": done["pnl"] > 0, "reason": done["reason"], "exit_kind": _kind(done["reason"]),
+        "underlying_entry": und0, "underlying_exit": und1,
+        "underlying_move_pct": TL.rnd((und1 - und0) / und0 * 100 * d, 3) if und0 and und1 else None,
+        "best_mark_pct": TL.rnd((peak - entry) / entry * 100, 2) if peak else None,
+        "worst_mark_pct": TL.rnd((trough - entry) / entry * 100, 2) if trough else None,
+        "features": p.get("at_entry") or {}, "why": p.get("why"),
+    }
+
+
+def _kind(reason):
+    for k, v in (("target", "target"), ("stop", "stop"), ("expiry", "time"), ("expired", "expired"), ("invalid", "invalid")):
+        if k in reason:
+            return v
+    return "other"
+
+
 def _close(state, p, price, now, reason):
     fee = FEE_PER_CONTRACT * p["qty"]
     proceeds = price * 100 * p["qty"] - fee
@@ -96,6 +132,11 @@ def _close(state, p, price, now, reason):
     for k in ("bid", "ask", "mark", "mark_time"):
         done.pop(k, None)
     state["closed"].insert(0, done)
+    try:
+        from . import tradelog as TL
+        TL.append(os.path.join(LOG_DIR, "options_trades.jsonl"), [trade_row(p, done)])
+    except Exception as e:
+        print(f"trade log failed: {type(e).__name__}: {e}")
     _event(state, now, f"Sold {p['qty']} {p['label']} at ${price:.2f}: {reason}, "
                        f"{'+' if pnl >= 0 else '−'}${abs(pnl):,.2f} ({'+' if pnl >= 0 else '−'}{abs(done['pnl_pct']):.1f}%)")
 
@@ -139,6 +180,7 @@ def manage(state, settings, provider, results, mode, now, underlying):
             p["mark"] = round((q["bid"] + q["ask"]) / 2, 3) if live else (q["last"] or p.get("mark", p["entry_price"]))
             p["mark_time"] = now.isoformat()
             p["peak"] = max(p.get("peak", p["entry_price"]), p["mark"])
+            p["trough"] = min(p.get("trough", p["entry_price"]), p["mark"])
         if mode not in LIVE_MODES or not q or q["bid"] <= 0:
             continue
         gain = (q["bid"] - p["entry_price"]) / p["entry_price"] * 100
@@ -226,8 +268,14 @@ def equity(state):
 
 
 def step(provider, results, mode, now, settings=None, state_path=STATE_PATH):
+    global LOG_DIR
+    LOG_DIR = os.path.join(os.path.dirname(state_path) or ".", "logs")
     settings = settings or load_settings()
     state = load_state(settings, state_path)
+    log = os.path.join(LOG_DIR, "options_trades.jsonl")
+    if state["closed"] and not os.path.exists(log):      # first run with the log: record earlier trades
+        from . import tradelog as TL
+        TL.append(log, [trade_row(c, c) for c in reversed(state["closed"])])
     if not settings["enabled"] and not state["positions"] and not state["closed"]:
         state["settings"] = settings
         _write(state, state_path)
