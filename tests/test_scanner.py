@@ -73,7 +73,7 @@ def test_contract_filters_and_earnings_flag():
     df = pd.DataFrame([
         {"contractSymbol": "A", "strike": 100, "bid": 1.00, "ask": 1.05, "openInterest": 900, "volume": 5, "impliedVolatility": .4},
         {"contractSymbol": "B", "strike": 102.5, "bid": 0.50, "ask": 0.70, "openInterest": 900, "volume": 5, "impliedVolatility": .4},
-        {"contractSymbol": "C", "strike": 105, "bid": 0.30, "ask": 0.31, "openInterest": 400, "volume": 5, "impliedVolatility": .4},
+        {"contractSymbol": "C", "strike": 105, "bid": 0.30, "ask": 0.31, "openInterest": 50, "volume": 5, "impliedVolatility": .4},
         {"contractSymbol": "D", "strike": 107.5, "bid": 0, "ask": 0, "openInterest": 900, "volume": 5, "impliedVolatility": .4},
     ])
     exp = dt.date(2026, 12, 24)

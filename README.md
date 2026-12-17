@@ -13,7 +13,7 @@ publishes a phone-friendly dashboard on GitHub Pages. **It never places orders.*
 Every scan also requires price > $10, 20-day average volume > 1M, and weekly options listed.
 
 For each hit: expirations 7–14 days out, the ATM strike plus 1 strike OTM,
-open interest > 500, spread < 10% of mid. If earnings fall before expiration, the hit is flagged.
+open interest of at least 100 and a spread under 25% of mid (loosened from 500 and 10% to collect paper-trade data; the strict values are in comments in `scanner/config.py`, and each paper trade saves its rules version, spread, open interest, IV and setup numbers). If earnings fall before expiration, the hit is flagged.
 
 ## Set up (about 5 minutes, free)
 

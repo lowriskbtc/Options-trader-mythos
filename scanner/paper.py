@@ -157,6 +157,17 @@ def manage(state, settings, provider, results, mode, now, underlying):
             _close(state, p, q["bid"], now, reason)
 
 
+def _entry_facts(h, c):
+    """The numbers behind an entry, kept with the trade so the rules can be tuned from results."""
+    from . import config as C
+    m = h.get("metrics") or {}
+    r = lambda v, n=3: None if v is None else round(float(v), n)
+    return {"rules": C.RULES, "spread_pct": r(c.get("spread_pct"), 1), "open_interest": c.get("open_interest"),
+            "iv": c.get("iv"), "dte": c.get("dte"), "rsi": r(m.get("rsi"), 1), "vol_ratio": r(m.get("vol_ratio")),
+            "bb_rank": r(m.get("bb_rank"), 1), "gap_pct": r((h.get("live") or {}).get("gap_pct"), 2),
+            "status_note": h.get("status_note")}
+
+
 def enter(state, settings, provider, results, mode, now):
     """Open positions on setups whose status is in settings['enter_on']."""
     if not settings["enabled"] or mode not in LIVE_MODES:
@@ -201,7 +212,8 @@ def enter(state, settings, provider, results, mode, now):
                  "strike": best["strike"], "expiry": best["expiry"], "qty": qty, "label": label,
                  "entry_price": ask, "entry_time": now.isoformat(), "entry_underlying": round(price, 2),
                  "cost": round(cost, 2), "bid": best["bid"], "ask": ask, "mark": best["mid"], "mark_time": now.isoformat(),
-                 "peak": ask, "underlying_last": round(price, 2), "why": h.get("insight")}
+                 "peak": ask, "underlying_last": round(price, 2), "why": h.get("insight"),
+                 "at_entry": _entry_facts(h, best)}
             state["next_id"] += 1
             state["cash"] -= cost
             state["positions"].append(p)

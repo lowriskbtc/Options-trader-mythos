@@ -80,11 +80,15 @@ BREAKDOWN = {
 }
 
 # Contract selection for every hit
+# Loosened on 12/17 to collect paper-trade data: Yahoo's delayed option quotes run wide, and almost
+# nothing passed. Paper trades still buy at the ask and sell at the bid, so wide spreads cost what
+# they would. Every trade records RULES and its entry numbers so these can be tightened from results.
+RULES = "loose-1"
 CONTRACTS = {
     "dte_min": 7, "dte_max": 14,
     "strikes_out": 1,        # ATM strike plus this many strikes OTM
-    "min_open_interest": 500,
-    "max_spread_pct": 10.0,  # (ask - bid) / mid
+    "min_open_interest": 100,   # strict: 500
+    "max_spread_pct": 25.0,     # (ask - bid) / mid; strict: 10
     # "Has weekly options" = at least this many expirations within the next
     # `weekly_window_days` calendar days.
     "weekly_min_expirations": 2,
