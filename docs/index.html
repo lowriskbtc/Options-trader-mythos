@@ -129,6 +129,9 @@
   .state b{font-weight:700}
   .st-ready b{color:var(--level)} .st-triggered.call b{color:var(--call)} .st-triggered.put b{color:var(--put)}
   .st-gapped b{color:var(--amber)} .st-invalid b{color:var(--faint)}
+  .dropped{margin-top:16px}
+  .dropped>summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);padding:10px 0;min-height:44px;display:flex;align-items:center}
+  .dropped>summary span{font-weight:400;margin-left:6px}
   .chg{text-align:right;font-size:14px}
   .up{color:var(--call)} .dn{color:var(--put)}
   .read{margin:10px 16px 0;padding:10px 12px;border-left:3px solid var(--level);background:var(--level-soft);border-radius:0 var(--r-sm) var(--r-sm) 0;font-size:14px;line-height:1.45}
@@ -243,6 +246,13 @@ const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: '
   } else $('runBtn').hidden = $('askBtn').hidden = true;
 })();
 
+// Setups that broke today are folded under "Dropped" so the list shows only live ones.
+const live = hits => hits.filter(h => h.status !== 'invalid');
+function droppedBlock(hits, card) {
+  const gone = hits.filter(h => h.status === 'invalid');
+  return gone.length ? `<details class="dropped"><summary>Dropped today (${gone.length})<span>setup broke, kept for reference</span></summary>${gone.map(card).join('')}</details>` : '';
+}
+
 // Claude's reads come only on request (the ask-claude workflow) and are saved per setup.
 // One still applies while the setup keeps the same status and the read is fresh.
 const READ_HOURS = { options: 24, perps: 6 };
@@ -281,7 +291,7 @@ function optionPoints() {
   const pts = [];
   for (const [key, s] of Object.entries(S.data.scans)) for (const h of s.hits) {
     if (!h.metrics) continue;
-    pts.push({ key, up: s.side === 'call', t: h.ticker, st: h.status, v: toTrigger(key, h) });
+    if (h.status !== "invalid") pts.push({ key, up: s.side === 'call', t: h.ticker, st: h.status, v: toTrigger(key, h) });
   }
   return pts;
 }
@@ -619,18 +629,20 @@ function renderPerps() {
   renderMood(d.sentiment);
   renderPerpsPaper(S.ppaper);
   const pts = [];
-  for (const [key, s] of Object.entries(d.scans)) for (const h of s.hits) pts.push({ key, up: s.side === 'long', t: h.coin, st: h.status, v: h.past_trigger_atr ?? 0 });
+  for (const [key, s] of Object.entries(d.scans)) for (const h of s.hits) if (h.status !== "invalid") pts.push({ key, up: s.side === 'long', t: h.coin, st: h.status, v: h.past_trigger_atr ?? 0 });
   drawMap(pts, { lo: -2, hi: 2, chase: d.watch?.chase_atr ?? 0.5, unit: ' ATR', ticks: [-2, -1, 0, 1, 2],
     note: 'Distance from the current price to the level that triggers the trade, in ATRs (a typical hour’s range).' });
   if (!S.pPicked && !d.scans[S.ptab]?.hits.length) { const first = Object.keys(d.scans).find(k => d.scans[k].hits.length); if (first) S.ptab = first; }
   $('scans').innerHTML = Object.entries(d.scans).map(([k, s]) =>
-    `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.ptab}"><b class="num">${s.hits.length}</b><span>${(PSCAN[k] || [s.label])[0]}<br>${(PSCAN[k] || ['', s.side + 's'])[1]}</span></button>`).join('');
+    `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.ptab}"><b class="num">${live(s.hits).length}</b><span>${(PSCAN[k] || [s.label])[0]}<br>${(PSCAN[k] || ['', s.side + 's'])[1]}</span></button>`).join('');
   $('tAct').setAttribute('aria-pressed', S.act);
   const scan = d.scans[S.ptab] || Object.values(d.scans)[0], key = d.scans[S.ptab] ? S.ptab : Object.keys(d.scans)[0];
-  let hits = scan.hits;
+  let hits = live(scan.hits);
   if (S.act) hits = hits.filter(h => h.status === 'ready' || h.status === 'triggered');
-  $('list').innerHTML = hits.length ? hits.map(h => perpsCard(key, scan.side, h)).join('')
-    : `<div class="empty"><b>No ${(PSCAN[key] || [scan.label])[0].toLowerCase()} ${scan.side} setups ${scan.hits.length ? 'match this filter' : 'right now'}</b>${scan.hits.length ? 'Turn the filter off to see the rest.' : 'This scan runs every 15 minutes.'}</div>`;
+  const any = live(scan.hits).length;
+  $('list').innerHTML = (hits.length ? hits.map(h => perpsCard(key, scan.side, h)).join('')
+    : `<div class="empty"><b>No ${(PSCAN[key] || [scan.label])[0].toLowerCase()} ${scan.side} setups ${any ? 'match this filter' : 'right now'}</b>${any ? 'Turn the filter off to see the rest.' : 'This scan runs every 15 minutes.'}</div>`)
+    + droppedBlock(scan.hits, h => perpsCard(key, scan.side, h));
   const c = d.criteria || {}, label = { base: 'Every scan', breakout_long: 'Breakout, longs', pullback_long: 'Pullback, longs', breakdown_short: 'Breakdown, shorts', rally_short: 'Failed rally, shorts', status: 'Status' };
   $('rules').innerHTML = Object.keys(label).filter(k => c[k]).map(k => `<h3>${label[k]}</h3><ul>${c[k].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')
     + `<h3>Data</h3><ul><li>${esc(d.data_source)}</li></ul>`;
@@ -660,16 +672,18 @@ function render() {
   renderPaper(S.paper);
   drawMap(optionPoints());
   $('scans').innerHTML = Object.entries(d.scans).map(([k, s]) =>
-    `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.tab}"><b class="num">${s.hits.length}</b><span>${({breakout: 'Breakout', pullback: 'Pullback', breakdown: 'Breakdown'})[k] || esc(s.label)}<br>${s.side}s</span></button>`).join('');
+    `<button class="scan ${s.side}" data-tab="${k}" aria-pressed="${k === S.tab}"><b class="num">${live(s.hits).length}</b><span>${({breakout: 'Breakout', pullback: 'Pullback', breakdown: 'Breakdown'})[k] || esc(s.label)}<br>${s.side}s</span></button>`).join('');
   for (const [id, on] of [['tAct', S.act], ['tLiquid', S.liquid], ['tEarn', S.noEarn]]) $(id).setAttribute('aria-pressed', on);
 
   const scan = d.scans[S.tab] || Object.values(d.scans)[0];
-  let hits = scan.hits;
+  let hits = live(scan.hits);
   if (S.act) hits = hits.filter(h => !h.status || h.status === 'ready' || h.status === 'triggered');
   if (S.liquid) hits = hits.filter(h => h.liquid_contracts > 0);
   if (S.noEarn) hits = hits.filter(h => !h.earnings_before_exp);
-  $('list').innerHTML = hits.length ? hits.map(h => hitCard(S.tab, scan.side, h)).join('')
-    : `<div class="empty"><b>No ${(SCAN_NAME[S.tab] || scan.label).toLowerCase()} setups ${scan.hits.length ? 'match these filters' : 'in this scan'}</b>${scan.hits.length ? 'Turn a filter off to see the rest.' : 'The next scan runs on its own, or use Run scan.'}</div>`;
+  const any = live(scan.hits).length;
+  $('list').innerHTML = (hits.length ? hits.map(h => hitCard(S.tab, scan.side, h)).join('')
+    : `<div class="empty"><b>No ${(SCAN_NAME[S.tab] || scan.label).toLowerCase()} setups ${any ? 'match these filters' : 'in this scan'}</b>${any ? 'Turn a filter off to see the rest.' : 'The next scan runs on its own, or use Run scan.'}</div>`)
+    + droppedBlock(scan.hits, h => hitCard(S.tab, scan.side, h));
 
   const c = d.criteria || {}, label = { base: 'Every scan', breakout: 'Pre-breakout, calls', pullback: 'Pullback, calls', breakdown: 'Pre-breakdown, puts', status: 'Status', contracts: 'Contracts', schedule: 'Schedule, weekdays ET' };
   $('rules').innerHTML = Object.keys(label).filter(k => c[k]).map(k => `<h3>${label[k]}</h3><ul>${c[k].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')

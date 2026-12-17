@@ -164,3 +164,24 @@ def test_history_shape():
     h = history(df)
     assert len(h["close"]) == len(h["dates"]) == len(h["sma20"]) == len(h["sma50"]) == HISTORY_DAYS
     assert h["close"][-1] == 80.0 and h["sma50"][0] is not None
+
+
+def test_monitor_keeps_todays_dropped_setups_dropped():
+    from scanner.run import monitor
+    ET = ZoneInfo("America/New_York")
+    now = dt.datetime(2026, 12, 17, 11, 0, tzinfo=ET)
+    m = {"price": 100.0, "sma20": 99.0, "sma50": 95.0, "next_high20": 103.0}
+    prev = {"trade_date": "2026-12-17", "scans": {"breakout": {"hits": [
+        {"ticker": "AAA", "metrics": m, "status": "invalid", "status_note": "Fell below 50-day MA $95.00"},
+        {"ticker": "BBB", "metrics": m, "status": "ready", "status_note": ""}]}}}
+
+    class P:
+        def live_prices(self, syms):
+            return {s: (101.0 if s == "AAA" else 94.0, "11:00") for s in syms}
+
+    res = monitor(P(), prev, now)
+    hits = {h["ticker"]: h for h in res["scans"]["breakout"]["hits"]}
+    assert hits["AAA"]["status"] == "invalid"            # price came back, but it stays dropped today
+    assert hits["BBB"]["status"] == "invalid" and hits["BBB"]["dropped_at"]
+    prev["trade_date"] = "2026-12-16"                     # a new day re-checks everything
+    assert {h["ticker"]: h["status"] for h in monitor(P(), prev, now)["scans"]["breakout"]["hits"]}["AAA"] == "ready"

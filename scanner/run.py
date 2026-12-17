@@ -195,17 +195,44 @@ def run(provider, symbols, mode, now=None, prev=None):
     }
 
 
+def refresh_contracts(provider, h, side, today):
+    """Re-pull the option quotes for a hit's expiries around the live price. Keeps the old rows on any error."""
+    try:
+        px = (h.get("live") or {}).get("price") or h["metrics"]["price"]
+        earn = dt.date.fromisoformat(h["earnings_date"]) if h.get("earnings_date") else None
+        rows = []
+        for expiry in sorted({c["expiry"] for c in h.get("contracts", [])}):
+            calls, puts = provider.chain(h["ticker"], expiry)
+            df = calls if side == "call" else puts
+            if df is None or df.empty:
+                continue
+            exp = dt.date.fromisoformat(expiry)
+            rows += K.evaluate(df, K.pick_strikes(df["strike"].tolist(), px, side), side, expiry, (exp - today).days, earn, exp)
+        if rows:
+            h["contracts"], h["liquid_contracts"] = rows, sum(r["passes"] for r in rows)
+            h["contracts_time"] = dt.datetime.now(ET).isoformat()
+    except Exception as e:
+        print(f"contract refresh failed for {h.get('ticker')}: {type(e).__name__}")
+
+
 def monitor(provider, prev, now):
     """Hourly check between full scans: current price and status for each hit, nothing re-scanned."""
     res = json.loads(json.dumps(prev))
+    same_day = res.get("trade_date") == now.date().isoformat()
     syms = sorted({h["ticker"] for s in res["scans"].values() for h in s["hits"]})
     live = provider.live_prices(syms)
     for key, scan in res["scans"].items():
         for h in scan["hits"]:
+            if same_day and h.get("status") == "invalid":
+                continue   # a setup that broke today stays dropped; the next full scan rebuilds the list
             if h["ticker"] in live:
                 px, t = live[h["ticker"]]
                 h["live"] = {"price": round(px, 4), "time": t, "gap_pct": round((px / h["metrics"]["price"] - 1) * 100, 4)}
                 h["status"], h["status_note"] = W.status(key, h["metrics"], px)
+                if h["status"] == "invalid":
+                    h["dropped_at"] = now.isoformat()
+                elif h.get("contracts"):
+                    refresh_contracts(provider, h, scan.get("side"), now.date())
         scan["hits"].sort(key=lambda h: (W.ORDER.get(h.get("status"), 0), -h.get("liquid_contracts", 0), h["ticker"]))
     res["mode"], res["generated_at"] = "monitor", now.isoformat()
     res["runs"] = {**(res.get("runs") or {}), "monitor": now.isoformat()}
