@@ -116,8 +116,11 @@ def run(provider, symbols, mode, now=None, prev=None):
     bars = {s: df for s, df in bars.items() if len(df)}
     print(f"  got {len(bars)}")
     missing = sorted(set(symbols) - set(bars))
-    if missing:
+    notes = []
+    if len(missing) > 5:      # a real outage: show it as an error
         errors.append(f"No price data: {', '.join(missing[:30])}{'…' if len(missing) > 30 else ''}")
+    elif missing:             # Yahoo drops the odd ticker now and then; the next run tries again
+        notes.append(f"Yahoo returned no data for {', '.join(missing)} in this scan; the next full scan tries again.")
     session = max((df.index[-1].date() for df in bars.values()), default=None)
 
     # 1) setups on finished candles
@@ -192,7 +195,7 @@ def run(provider, symbols, mode, now=None, prev=None):
         "chase_pct": C.WATCH["max_chase_pct"],
         "pullback_band_pct": C.PULLBACK["sma20_band_pct"],
         "scans": out_scans,
-        "errors": errors,
+        "errors": errors, "notes": notes,
     }
 
 
@@ -224,7 +227,7 @@ def refresh_contracts(provider, h, side, today):
 
 
 def monitor(provider, prev, now):
-    """Hourly check between full scans: current price and status for each hit, nothing re-scanned."""
+    """Price check between full scans (every 15 minutes in market hours): current price and status for each hit, nothing re-scanned."""
     res = json.loads(json.dumps(prev))
     same_day = res.get("trade_date") == now.date().isoformat()
     syms = sorted({h["ticker"] for s in res["scans"].values() for h in s["hits"]})

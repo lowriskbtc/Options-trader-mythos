@@ -44,6 +44,20 @@ class YahooProvider:
                 except KeyError:
                     pass
             time.sleep(1)
+        missing = [s for s in symbols if s not in out]
+        if 0 < len(missing) <= 10:      # Yahoo's bulk download sometimes drops a ticker: try those alone
+            time.sleep(2)
+            for s in missing:
+                try:
+                    sub = self.yf.download(s, period=period, interval="1d", auto_adjust=False, progress=False)
+                    if isinstance(sub.columns, pd.MultiIndex):
+                        sub.columns = sub.columns.get_level_values(0)
+                    sub = sub.dropna(subset=["Close"])
+                    if len(sub):
+                        out[s] = sub
+                        print(f"  {s}: recovered on retry")
+                except Exception as e:
+                    print(f"  {s}: retry failed ({type(e).__name__})")
         return out
 
     def live_prices(self, symbols):

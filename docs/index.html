@@ -42,6 +42,7 @@
   .run.ask{background:var(--level-soft);color:var(--level)}
   .banner{margin-top:16px;padding:10px 14px;border-radius:var(--r-md);background:var(--amber-soft);color:var(--amber);font-size:14px}
   .banner.err{background:var(--put-soft);color:var(--put)}
+  .banner.note{background:var(--panel);color:var(--muted)}
 
   /* The map: distance of every hit to its trigger */
   .map{margin-top:20px;background:var(--panel);border-radius:var(--r-lg);padding:18px 16px 14px}
@@ -244,7 +245,7 @@ const css = name => getComputedStyle(document.documentElement).getPropertyValue(
 const S = { view: load('view') || 'options', pdata: null, ppaper: null, ptab: load('ptab') || 'breakout_long', data: null, tab: load('tab') || 'breakout', act: load('act') === '1', liquid: load('liquid') === '1', noEarn: load('noEarn') === '1' };
 const SCAN_NAME = { breakout: 'Pre-breakout', pullback: 'Pullback', breakdown: 'Pre-breakdown' };
 const STATUS = { ready: 'Ready', triggered: 'Triggered', gapped: 'Gapped past', invalid: 'Invalid' };
-const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: 'After-open check', monitor: 'Hourly check' };
+const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: 'After-open check', monitor: 'Price check' };
 
 (function () {   // "Run scan" opens this repo's workflow on <user>.github.io/<repo>/
   const host = location.hostname, path = location.pathname.split('/').filter(Boolean);
@@ -670,6 +671,7 @@ function renderPerps() {
   let b = '';
   if (d.sample) b += `<div class="banner">Sample data with made-up markets.</div>`;
   (d.errors || []).slice(0, 3).forEach(e => b += `<div class="banner err">${esc(e)}</div>`);
+  (d.notes || []).slice(0, 2).forEach(e => b += `<div class="banner note">${esc(e)}</div>`);
   $('banners').innerHTML = b;
   renderMood(d.sentiment);
   renderPerpsPaper(S.ppaper);

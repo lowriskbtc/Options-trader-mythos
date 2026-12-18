@@ -28,10 +28,12 @@ open interest of at least 100 and a spread under 25% of mid (loosened from 500 a
 
 | Time | Run | What it does |
 |---|---|---|
-| ~4:20 PM | **After close** | Runs the 3 setups on finished daily candles and builds the next day's watchlist. Contract quotes are as of the close. |
-| ~9:05 AM | **Pre-market** | Checks each watchlist stock's pre-market price and gap vs. the close, then sets a status. |
-| ~10:05 AM | **After open** | Re-checks status at the current price and pulls live option quotes, so spreads have settled after the open. |
-| hourly to ~3:35 PM | **Hourly check** | Updates current prices and statuses and manages paper positions. It doesn't re-run the scans. |
+| 8:45–9:30 AM | **Pre-market** | Checks each watchlist stock's pre-market price and gap vs. the close, then sets a status. |
+| 9:45 AM | **After open** | Re-runs the setups on finished candles and pulls live option quotes. |
+| every 15 min to 4 PM | **Price check** | Updates prices, statuses and option quotes, and manages paper positions. It doesn't re-run the scans. |
+| after 4:05 PM | **After close** | Runs the 3 setups on finished daily candles and builds the next day's watchlist. |
+
+**What starts the runs:** GitHub's own schedule is unreliable, so an outside timer (cron-job.org) starts the perps workflow every 15 minutes, and each perps run starts the stock scan on weekdays from 8:40 AM to 6 PM Eastern. The stock scan's `scheduled` mode works out which of the runs above is due and skips repeats. GitHub's cron stays on as a backup.
 
 Setups are always judged on **finished candles**. Today's half-formed candle never counts, because it would understate volume and skew RSI.
 
@@ -50,7 +52,7 @@ Turn it on or off from GitHub: **Actions → paper → Run workflow**, then pick
 
 While it's on, the scanner does the following:
 - **Buys** when a setup's status turns *Triggered* during market hours. It takes the liquid 7–14 DTE contract with the tightest spread and fills at the **ask**. Each trade costs up to $500, with at most 5 positions open, one per ticker. It skips setups with earnings before expiration and doesn't re-buy a ticker within 3 days of selling it.
-- **Checks** open positions on every run during market hours (~10 AM, then hourly until ~3:35 PM ET), marking them at the mid.
+- **Checks** open positions on every run during market hours (every 15 minutes from 9:45 AM to 4 PM ET), marking them at the mid.
 - **Sells** at the **bid** in four cases: +50% (target), −35% (stop), 2 days before expiration, or when its setup turns *Invalid*. A position that expires without being sold settles at its intrinsic value.
 - **Logs** every fill, exit, the account value over time and the P&L to `docs/data/paper.json`, which the dashboard shows.
 
