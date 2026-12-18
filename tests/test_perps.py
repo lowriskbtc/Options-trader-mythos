@@ -214,7 +214,7 @@ def test_claude_checkin_closes_and_scores_with_shadow(tmp_path, monkeypatch):
     # the shadow keeps following the rules and gets stopped out later: holding would have lost more
     st = paper.step(FakeHL([(98.4, 100.2)]), results(status="ready"), MK, later + dt.timedelta(minutes=15), S(), path)
     assert not st["shadows"]
-    rows = [json.loads(l) for l in open(tmp_path / "logs" / "claude_checkins.jsonl")]
+    rows = [json.loads(l) for l in open(tmp_path / "logs" / "perps_checkins.jsonl")]
     assert rows[0]["kind"] == "decision" and rows[0]["acted"]
     out = rows[-1]
     assert out["kind"] == "shadow_outcome" and out["claude_edge"] > 0 and out["shadow_reason"].startswith("stop")

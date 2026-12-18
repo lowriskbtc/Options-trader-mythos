@@ -12,7 +12,7 @@ What it does
     setup-invalid exit) keep running either way.
   - "close" with confidence at or above min_confidence closes the paper position at the price a real
     exit would get (options: the bid, during market hours only; perps: the impact price)
-  - every decision goes to docs/data/logs/claude_checkins.jsonl, and the latest one is shown on the
+  - every decision goes to docs/data/logs/<market>_checkins.jsonl, and the latest one is shown on the
     position on the dashboard
 
 Was it worth it? Each position Claude closes keeps running as a "shadow" under the normal rules.
@@ -124,14 +124,14 @@ def apply(state, decisions, facts, cs, now, market, close_fn, can_act, log_dir):
         rows.append(row)
     state["checkin"] = {"last": now.isoformat(), "count": (state.get("checkin") or {}).get("count", 0) + 1,
                         "model": MODEL, "acted": sum(r["acted"] for r in rows), "reviewed": len(rows)}
-    TL.append(os.path.join(log_dir, "claude_checkins.jsonl"), rows)
+    TL.append(os.path.join(log_dir, f"{market}_checkins.jsonl"), rows)
     return rows
 
 
 def shadow_done(done, market, now, log_dir):
     """A shadow (a position Claude closed early) has now exited under the normal rules."""
     early = done.get("early_pnl")
-    TL.append(os.path.join(log_dir, "claude_checkins.jsonl"), [{
+    TL.append(os.path.join(log_dir, f"{market}_checkins.jsonl"), [{
         "kind": "shadow_outcome", "t": now.isoformat(), "market": market, "id": done["id"], "label": done.get("label"),
         "early_exit_time": done.get("early_exit_time"), "early_pnl": early, "shadow_pnl": done.get("pnl"),
         "shadow_reason": done.get("reason"),
