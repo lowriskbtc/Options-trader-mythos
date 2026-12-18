@@ -264,6 +264,7 @@ def main(argv=None):
     ap.add_argument("--mode", choices=["auto", "close", "premarket", "open", "monitor"], default="auto")
     ap.add_argument("--scheduled", action="store_true",
                     help="cron run: skip outside time windows and repeat runs of the same mode today")
+    ap.add_argument("--checkin", action="store_true", help="Claude reviews open paper positions now (a price check run)")
     ap.add_argument("--mock", action="store_true", help="use sample data, no network")
     ap.add_argument("--out", default=C.OUTPUT_PATH)
     ap.add_argument("--paper-state", default=paper.STATE_PATH)
@@ -275,7 +276,7 @@ def main(argv=None):
     if prev and prev.get("sample"):
         prev = None
 
-    mode = a.mode
+    mode = "monitor" if a.checkin else a.mode
     if mode == "auto":
         mode = W.resolve_mode(now)
         if mode is None:
@@ -315,7 +316,7 @@ def main(argv=None):
     print(f"Wrote {a.out} (reads by {result.get('insights_by')})")
 
     if mode != "premarket":
-        st = paper.step(p, result, mode, now, paper.load_settings(a.paper_settings), a.paper_state)
+        st = paper.step(p, result, mode, now, paper.load_settings(a.paper_settings), a.paper_state, checkin=a.checkin)
         print(f"Paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
               f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
         bought = {x["ticker"] for x in st["positions"] if x["entry_time"] == now.isoformat()}

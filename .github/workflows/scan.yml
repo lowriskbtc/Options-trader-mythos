@@ -16,7 +16,7 @@ on:
       mode:
         description: "auto = pick from the clock (off-hours runs use the close scan); scheduled = same, but skip repeats like a timed run"
         type: choice
-        options: [auto, scheduled, close, premarket, open, monitor]
+        options: [auto, scheduled, checkin, close, premarket, open, monitor]
         default: auto
 
 permissions:
@@ -46,9 +46,13 @@ jobs:
       - name: Run scan
         env:
           # "scheduled" is for an outside timer (cron-job.org): it acts like GitHub's own schedule
-          MODE: ${{ (github.event.inputs.mode == 'scheduled' || !github.event.inputs.mode) && 'auto' || github.event.inputs.mode }}
+          MODE: ${{ (github.event.inputs.mode == 'scheduled' || github.event.inputs.mode == 'checkin' || !github.event.inputs.mode) && 'auto' || github.event.inputs.mode }}
           SCHEDULED: ${{ (github.event_name == 'schedule' || github.event.inputs.mode == 'scheduled') && '--scheduled' || '' }}
-        run: python -m scanner.run --mode "$MODE" $SCHEDULED
+          # "checkin" = a price check where Claude reviews open paper positions now
+          CHECKIN: ${{ github.event.inputs.mode == 'checkin' && '--checkin' || '' }}
+          # used only by the Claude check-in on open paper positions (a few calls a day)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python -m scanner.run --mode "$MODE" $SCHEDULED $CHECKIN
 
       - name: Publish results
         run: |

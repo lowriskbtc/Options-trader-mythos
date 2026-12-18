@@ -30,6 +30,8 @@ DEFAULTS = {
     "exit_dte": 2,                   # close when this many days or fewer are left
     "exit_if_invalid": True,         # close when the setup turns invalid
     "reentry_cooldown_days": 3,      # no new trade on a ticker closed this recently
+    # Claude reviews open positions and can close them early (see scanner/checkin.py)
+    "claude_checkin": {"auto": True, "act": True, "min_confidence": 0.7, "times": ["11:30", "15:15"]},
 }
 
 LIVE_MODES = ("open", "monitor")     # runs with usable option quotes: entries and exits happen here
@@ -132,6 +134,8 @@ def _close(state, p, price, now, reason):
     for k in ("bid", "ask", "mark", "mark_time"):
         done.pop(k, None)
     state["closed"].insert(0, done)
+    if p.get("shadow"):           # a position Claude closed early, still followed under the rules
+        return done
     try:
         from . import tradelog as TL
         TL.append(os.path.join(LOG_DIR, "options_trades.jsonl"), [trade_row(p, done)])
@@ -139,6 +143,81 @@ def _close(state, p, price, now, reason):
         print(f"trade log failed: {type(e).__name__}: {e}")
     _event(state, now, f"Sold {p['qty']} {p['label']} at ${price:.2f}: {reason}, "
                        f"{'+' if pnl >= 0 else '−'}${abs(pnl):,.2f} ({'+' if pnl >= 0 else '−'}{abs(done['pnl_pct']):.1f}%)")
+    return done
+
+
+def _market_open(now):
+    t = now.time()
+    return now.weekday() < 5 and dt.time(9, 35) <= t < dt.time(16, 0)
+
+
+def _checkin_facts(state, results, settings, now):
+    """What Claude sees for each open position."""
+    hits = _hits(results)
+    out = {}
+    for p in state["positions"]:
+        d = 1 if p["type"] == "call" else -1
+        bid, entry = p.get("bid"), p["entry_price"]
+        und0, und1 = p.get("entry_underlying"), p.get("underlying_last")
+        h = hits.get(p["ticker"])
+        m = (h[2].get("metrics") if h and h[0] == p["scan"] else None) or {}
+        pct = lambda v: None if v is None else round((v - entry) / entry * 100, 1)
+        out[str(p["id"])] = {
+            "id": str(p["id"]), "position": f"{p['qty']} x {p['label']}", "setup": p["scan"], "direction": p["type"],
+            "entry_price": entry, "bid": bid, "ask": p.get("ask"), "exit_now": bid,
+            "pnl_pct_if_closed_now": pct(bid), "best_pct_so_far": pct(p.get("peak")), "worst_pct_so_far": pct(p.get("trough")),
+            "days_held": round((now - dt.datetime.fromisoformat(p["entry_time"])).total_seconds() / 86400, 2),
+            "days_to_expiry": (dt.date.fromisoformat(p["expiry"]) - now.date()).days,
+            "rules": {"take_profit_pct": settings["take_profit_pct"], "stop_loss_pct": settings["stop_loss_pct"],
+                      "exit_days_before_expiry": settings["exit_dte"], "exit_if_setup_breaks": settings["exit_if_invalid"]},
+            "stock_at_entry": und0, "stock_now": und1,
+            "stock_move_pct_in_trade_direction": round((und1 - und0) / und0 * 100 * d, 2) if und0 and und1 else None,
+            "setup_status_now": h[2].get("status") if h and h[0] == p["scan"] else "no longer on the scan list",
+            "setup_note_now": h[2].get("status_note") if h and h[0] == p["scan"] else None,
+            "rsi_14": m.get("rsi"), "sma20": m.get("sma20"), "sma50": m.get("sma50"),
+            "trigger_level": m.get("next_high20") if p["scan"] == "breakout" else m.get("next_low20") if p["scan"] == "breakdown" else m.get("sma20"),
+            "why_bought": p.get("why"),
+        }
+    return out
+
+
+def _run_checkin(state, settings, results, mode, now, force):
+    from . import checkin
+    cs = checkin.settings_of(settings)
+    can_act = mode in LIVE_MODES and _market_open(now)
+    if not checkin.due(state, cs, now, "options", force, can_act):
+        return
+    facts = _checkin_facts(state, results, settings, now)
+    try:
+        decisions = checkin.ask(list(facts.values()))
+    except Exception as e:
+        print(f"Claude check-in failed: {type(e).__name__}: {e}")
+        return
+    if not decisions:
+        print("Claude check-in skipped: no ANTHROPIC_API_KEY or no answer")
+        return
+
+    def close(p, reason):
+        return _close(state, p, p["bid"], now, reason) if (p.get("bid") or 0) > 0 else None
+
+    rows = checkin.apply(state, decisions, facts, cs, now, "options", close, can_act, LOG_DIR)
+    acted = [r for r in rows if r["acted"]]
+    _event(state, now, f"Claude checked {len(rows)} position{'s' if len(rows) != 1 else ''}: "
+                       + (f"closed {', '.join(r['label'] for r in acted)}" if acted else "holding all")
+                       + ("" if can_act else " (market closed: advice only)"))
+    print(f"Claude check-in: {len(rows)} reviewed, {len(acted)} closed")
+
+
+def _manage_shadows(state, settings, provider, results, mode, now, underlying):
+    """Keep following positions Claude closed early, under the normal rules, to score the call."""
+    if not state.get("shadows"):
+        return
+    from . import checkin
+    tmp = {"positions": state["shadows"], "closed": [], "cash": 0.0, "events": []}
+    manage(tmp, settings, provider, results, mode, now, underlying)
+    for done in tmp["closed"]:
+        checkin.shadow_done(done, "options", now, LOG_DIR)
+    state["shadows"] = tmp["positions"]
 
 
 def _hits(results):
@@ -181,8 +260,8 @@ def manage(state, settings, provider, results, mode, now, underlying):
             p["mark_time"] = now.isoformat()
             p["peak"] = max(p.get("peak", p["entry_price"]), p["mark"])
             p["trough"] = min(p.get("trough", p["entry_price"]), p["mark"])
-        if mode not in LIVE_MODES or not q or q["bid"] <= 0:
-            continue
+        if mode not in LIVE_MODES or not q or q["bid"] <= 0 or not _market_open(now):
+            continue      # exits only on live quotes during market hours
         gain = (q["bid"] - p["entry_price"]) / p["entry_price"] * 100
         dte = (exp - today).days
         h = hits.get(p["ticker"])
@@ -212,7 +291,7 @@ def _entry_facts(h, c):
 
 def enter(state, settings, provider, results, mode, now):
     """Open positions on setups whose status is in settings['enter_on']."""
-    if not settings["enabled"] or mode not in LIVE_MODES:
+    if not settings["enabled"] or mode not in LIVE_MODES or not _market_open(now):
         return
     from . import contracts as K
     held = {p["ticker"] for p in state["positions"]}
@@ -267,7 +346,7 @@ def equity(state):
     return state["cash"] + sum(p.get("mark", p["entry_price"]) * 100 * p["qty"] for p in state["positions"])
 
 
-def step(provider, results, mode, now, settings=None, state_path=STATE_PATH):
+def step(provider, results, mode, now, settings=None, state_path=STATE_PATH, checkin=False):
     global LOG_DIR
     LOG_DIR = os.path.join(os.path.dirname(state_path) or ".", "logs")
     settings = settings or load_settings()
@@ -280,14 +359,19 @@ def step(provider, results, mode, now, settings=None, state_path=STATE_PATH):
         state["settings"] = settings
         _write(state, state_path)
         return state
-    tickers = sorted({p["ticker"] for p in state["positions"]})
+    tickers = sorted({p["ticker"] for p in state["positions"] + state.get("shadows", [])})
     underlying = {s: v[0] for s, v in (provider.live_prices(tickers) if tickers else {}).items()}
     for h in _hits(results).values():
         lp = (h[2].get("live") or {}).get("price")
         if lp:
             underlying.setdefault(h[2]["ticker"], lp)
     manage(state, settings, provider, results, mode, now, underlying)
+    _manage_shadows(state, settings, provider, results, mode, now, underlying)
     enter(state, settings, provider, results, mode, now)
+    try:
+        _run_checkin(state, settings, results, mode, now, checkin)
+    except Exception as e:      # a check-in must never stop the scan
+        print(f"Claude check-in error: {type(e).__name__}: {e}")
     eq = round(equity(state), 2)
     if not state["equity"] or state["equity"][-1]["equity"] != eq or mode in LIVE_MODES:
         state["equity"].append({"t": now.isoformat(), "equity": eq})

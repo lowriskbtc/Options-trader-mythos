@@ -36,6 +36,8 @@ DEFAULTS = {
     "exit_slippage_bps": 5,        # stop and target exits fill this much worse than the level
     "exit_if_invalid": True,
     "reentry_cooldown_hours": 12,
+    # Claude reviews open positions and can close them early (see scanner/checkin.py)
+    "claude_checkin": {"auto": True, "act": True, "min_confidence": 0.7, "every_hours": 4},
 }
 
 
@@ -160,12 +162,91 @@ def _close(st, s, p, price, now, reason, bar_ms=None, slip_bps=None):
     for k in ("mark", "mark_time"):
         done.pop(k, None)
     st["closed"].insert(0, done)
+    if p.get("shadow"):           # a position Claude closed early, still followed under the rules
+        return done
     try:
         TL.append(os.path.join(LOG_DIR, "perps_trades.jsonl"), [trade_row(p, done, s)])
     except Exception as e:
         print(f"trade log failed: {type(e).__name__}: {e}")
     _event(st, now, f"Closed {p['label']} at {_px(price)}: {reason}, "
                     f"{'+' if pnl >= 0 else '−'}${abs(pnl):,.2f} ({'+' if pnl >= 0 else '−'}{abs(done['pnl_pct']):.1f}% on margin)")
+    return done
+
+
+def _exit_price(p, mk):
+    """What a market exit would get now: the impact price on the closing side."""
+    px = (mk.get("impact_bid") if p["side"] == "long" else mk.get("impact_ask")) or mk.get("mid") or mk.get("mark")
+    return px or p.get("mark")
+
+
+def _checkin_facts(st, s, results, markets, now):
+    hits = {h["coin"]: (k, h) for k, sc in results.get("scans", {}).items() for h in sc.get("hits", [])}
+    mood = results.get("sentiment") or {}
+    out = {}
+    for p in st["positions"]:
+        d, mk = _dir(p), markets.get(p["coin"]) or {}
+        exitp = _exit_price(p, mk)
+        atr = p.get("atr") or None
+        h = hits.get(p["coin"])
+        m = (h[1].get("metrics") if h else None) or {}
+        fee = exitp * p["size"] * s["taker_fee_bps"] / 10_000 if exitp else 0
+        net_now = upnl(p, exitp) - p["entry_fee"] - fee - p["funding_paid"] if exitp else None
+        risk = abs(p["entry"] - p["stop"]) * p["size"]
+        in_atr = lambda v: round((v - p["entry"]) * d / atr, 2) if atr and v is not None else None
+        out[str(p["id"])] = {
+            "id": str(p["id"]), "position": p["label"], "setup": p["setup"], "side": p["side"],
+            "entry": p["entry"], "exit_now": exitp, "net_pnl_usd_if_closed_now": round(net_now, 2) if net_now is not None else None,
+            "r_if_closed_now": round(net_now / risk, 2) if net_now is not None and risk else None,
+            "margin_usd": p["margin"], "move_atr_now": in_atr(exitp),
+            "best_atr_so_far": in_atr(p.get("hi") if d == 1 else p.get("lo")),
+            "worst_atr_so_far": in_atr(p.get("lo") if d == 1 else p.get("hi")),
+            "stop": p["stop"], "target": p["target"], "stop_atr": p["stop_atr"], "target_atr": p["target_atr"],
+            "hours_held": round((now - dt.datetime.fromisoformat(p["opened"])).total_seconds() / 3600, 1),
+            "max_hold_hours": s["max_hold_hours"], "funding_paid_usd": round(p["funding_paid"], 3),
+            "funding_apr_pct_now": round((mk.get("funding_hr") or 0) * 24 * 365 * 100, 1),
+            "setup_status_now": h[1].get("status") if h else "no longer on the scan list",
+            "setup_note_now": h[1].get("status_note") if h else None,
+            "rsi_1h": m.get("rsi"), "volume_5h_vs_20h": m.get("vol_ratio"),
+            "market_mood": mood.get("summary"), "why_opened": p.get("why"),
+        }
+    return out
+
+
+def _run_checkin(st, s, results, markets, now, force):
+    from scanner import checkin
+    cs = checkin.settings_of(s)
+    if not checkin.due(st, cs, now, "perps", force):
+        return
+    facts = _checkin_facts(st, s, results, markets, now)
+    try:
+        decisions = checkin.ask(list(facts.values()))
+    except Exception as e:
+        print(f"Claude check-in failed: {type(e).__name__}: {e}")
+        return
+    if not decisions:
+        print("Claude check-in skipped: no ANTHROPIC_API_KEY or no answer")
+        return
+
+    def close(p, reason):
+        px = _exit_price(p, markets.get(p["coin"]) or {})
+        return _close(st, s, p, px, now, reason) if px else None
+
+    rows = checkin.apply(st, decisions, facts, cs, now, "perps", close, True, LOG_DIR)
+    acted = [r for r in rows if r["acted"]]
+    _event(st, now, f"Claude checked {len(rows)} position{'s' if len(rows) != 1 else ''}: "
+                    + (f"closed {', '.join(r['label'] for r in acted)}" if acted else "holding all"))
+    print(f"Claude check-in: {len(rows)} reviewed, {len(acted)} closed")
+
+
+def _manage_shadows(st, s, hl, results, markets, now):
+    if not st.get("shadows"):
+        return
+    from scanner import checkin
+    tmp = {"positions": st["shadows"], "closed": [], "cash": 0.0, "events": []}
+    manage(tmp, s, hl, results, markets, now)
+    for done in tmp["closed"]:
+        checkin.shadow_done(done, "perps", now, LOG_DIR)
+    st["shadows"] = tmp["positions"]
 
 
 def _track(p, hi, lo):
@@ -282,7 +363,7 @@ def enter(st, s, results, markets, now):
                             f"stop {_px(p['stop'])}, target {_px(p['target'])} ({scan['label'].lower()} setup triggered)")
 
 
-def step(hl, results, markets, now, settings=None, path=STATE_PATH):
+def step(hl, results, markets, now, settings=None, path=STATE_PATH, checkin=False):
     global LOG_DIR
     LOG_DIR = os.path.join(os.path.dirname(path) or ".", "logs")
     s = settings or load_settings()
@@ -292,7 +373,12 @@ def step(hl, results, markets, now, settings=None, path=STATE_PATH):
         TL.append(log, [trade_row(c, c) for c in reversed(st["closed"])])
     if st["positions"]:
         manage(st, s, hl, results, markets, now)
+    _manage_shadows(st, s, hl, results, markets, now)
     enter(st, s, results, markets, now)
+    try:
+        _run_checkin(st, s, results, markets, now, checkin)
+    except Exception as e:      # a check-in must never stop the scan
+        print(f"Claude check-in error: {type(e).__name__}: {e}")
     eq = round(equity(st), 2)
     if s["enabled"] or st["positions"] or st["closed"]:
         if not st["equity"] or st["equity"][-1]["equity"] != eq or len(st["equity"]) % 4 == 0:

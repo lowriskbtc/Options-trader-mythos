@@ -129,3 +129,12 @@ Every run appends to JSON Lines files in `docs/data/logs/` (one JSON object per 
 Join signals to labels on `sid`. The signal log covers every setup, not just the ones traded, so a model trained on it doesn't only learn from the trades the current rules happened to take.
 
 **Costs in the paper results:** perps pay Hyperliquid's 4.5 bps taker fee on entry and exit, enter at the impact price (the real cost of a market order through the book), pay or receive hourly funding, and exit stops and targets 5 bps worse than the level (at the candle's open when it gapped through the stop). Options buy at the ask, sell at the bid, and pay $0.03 a contract each way.
+
+## Claude check-in on open paper positions
+
+Claude reviews every open paper position and decides **hold** (let the stop, target, time limit and setup-broke exit handle it) or **close early**. It sees the current P&L, the best and worst so far, the distance to the stop and target, the time left, whether the setup still holds, funding and the market mood. A "close" it is at least 70% sure of closes the paper position at a real exit price (options: the bid, in market hours only; perps: the impact price). Its latest call shows on each position.
+
+- **On its own:** while positions are open, options at 11:30 AM and 3:15 PM ET, perps every 4 hours. One API call (`claude-sonnet-5-5`, change with `CHECKIN_MODEL`) per check-in, so a few a day.
+- **On request:** **Ask Claude to check now** on the dashboard, or **Actions → claude-checkin → Run workflow**.
+- **Settings:** `claude_checkin` in `paper_settings.json` / `perps_settings.json`: `auto`, `act` (false = advice only), `min_confidence`, `times` (options), `every_hours` (perps).
+- **Is it helping?** Each position Claude closes keeps running as a "shadow" under the normal rules. When the shadow exits, `docs/data/logs/claude_checkins.jsonl` gets a `shadow_outcome` row with `claude_edge`: the early exit's P&L minus what holding would have made. Every decision is in the same file.

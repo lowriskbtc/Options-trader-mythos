@@ -131,6 +131,13 @@
   .st-ready b{color:var(--level)} .st-triggered.call b{color:var(--call)} .st-triggered.put b{color:var(--put)}
   .st-gapped b{color:var(--amber)} .st-invalid b{color:var(--faint)}
   .dropped{margin-top:16px}
+  .cnote{margin-top:8px;padding:8px 10px;border-radius:var(--r-md);background:var(--level-soft);font-size:13px;line-height:1.4}
+  .cnote b{display:block;color:var(--level);font-size:13px;margin-bottom:2px}
+  .cnote b span{font-weight:500;color:var(--muted)}
+  .cnote.close{background:var(--amber-soft)}
+  .cnote.close b{color:var(--amber)}
+  .checkin{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .checkin p{font-size:13px;color:var(--muted);line-height:1.45;flex:1 1 240px}
   .results{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
   .results p{font-size:14px;line-height:1.45;margin-top:6px}
   .results .verdict{font-weight:600}
@@ -254,6 +261,29 @@ const MODE = { close: 'After-close scan', premarket: 'Pre-market check', open: '
     $('runBtn').href = wf + 'scan.yml'; $('askBtn').href = wf + 'ask-claude.yml';
   } else $('runBtn').hidden = $('askBtn').hidden = true;
 })();
+
+// Claude check-in: its latest call on each open position, and a way to ask for one now.
+function claudeNote(p, set) {
+  const c = p.claude;
+  if (!c) return '';
+  const min = ((set && set.claude_checkin) || {}).min_confidence ?? 0.7;
+  const when = new Date(c.t).toLocaleString('en-US', { ...ET, ...(new Date(c.t).toDateString() === new Date().toDateString() ? {} : { month: 'numeric', day: 'numeric' }), hour: 'numeric', minute: '2-digit' });
+  const call = c.action === 'close' ? (c.acted ? 'Close' : `Close, but ${Math.round(c.confidence * 100) < Math.round(min * 100) ? `under the ${Math.round(min * 100)}% bar to act` : 'market closed'}`) : 'Hold';
+  return `<div class="cnote ${c.action}"><b>Claude at ${when}: ${call} <span>${Math.round(c.confidence * 100)}% sure</span></b>${esc(c.reason)}</div>`;
+}
+function checkinBlock(pp, market) {
+  const url = repoUrl('claude-checkin.yml');
+  const cs = (pp.settings && pp.settings.claude_checkin) || {};
+  const last = pp.checkin && pp.checkin.last;
+  if (!pp.positions.length && !last) return '';
+  const auto = cs.auto === false ? 'Automatic check-ins are off.'
+    : market === 'perps' ? `Claude checks open positions every ${cs.every_hours ?? 4} hours on its own.`
+    : `Claude checks open positions at ${(cs.times || ['11:30', '15:15']).map(t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }).join(' and ')} on its own.`;
+  const lastTxt = last ? ` Last check ${new Date(last).toLocaleString('en-US', { ...ET, month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}: ${pp.checkin.reviewed ?? 0} reviewed, ${pp.checkin.acted ?? 0} closed.` : '';
+  const shadows = (pp.shadows || []).length ? ` ${pp.shadows.length} closed early ${pp.shadows.length === 1 ? 'is' : 'are'} still followed under the normal rules, to score Claude's calls.` : '';
+  return `<div class="checkin"><p>${auto}${lastTxt}${shadows} It closes a position early when it's at least ${Math.round((cs.min_confidence ?? 0.7) * 100)}% sure.</p>
+    ${url && pp.positions.length ? `<a class="ghost" href="${url}" target="_blank" rel="noopener">Ask Claude to check now</a>` : ''}</div>`;
+}
 
 // Results of closed paper trades: is there an edge yet, or is it noise?
 // perps: per-trade R (net P&L over the dollars at risk to the stop); options: % return on cost.
@@ -501,6 +531,7 @@ function renderPaper(pp) {
     return `<div class="pos"><div class="pos-top"><b>${esc(p.qty)} × ${esc(p.label)}</b><span class="pl num ${pl >= 0 ? 'up' : 'dn'}">${sMoney(pl)}</span>
       <small>Bought ${money(p.entry_price)} on ${mmdd(p.entry_time.slice(0, 10))}, now ${money(p.mark ?? p.entry_price)}. ${dte} days left</small><small class="num ${pl >= 0 ? 'up' : 'dn'}" style="text-align:right">${signed(pct)}</small></div>
       ${p.why ? `<small style="display:block;margin-top:6px;color:var(--muted)">Why bought: ${esc(p.why)}</small>` : ''}
+      ${claudeNote(p, set)}
       ${stopTarget(p, set)}</div>`;
   }).join('') || `<p class="lead">No open positions. ${on ? 'The next triggered setup with a liquid contract will be bought.' : 'Turn paper trading on to start.'}</p>`;
   const closed = pp.closed.slice(0, 12).map(c => `<tr><td>${esc(c.qty)} × ${esc(c.label)}<br><span style="color:var(--faint)">${esc(c.reason)}, ${mmdd(c.exit_time.slice(0, 10))}</span></td>
@@ -516,7 +547,7 @@ function renderPaper(pp) {
       <div class="stat"><div class="l">Open now</div><div class="v num ${open >= 0 ? 'up' : 'dn'}">${pp.positions.length} ${pp.positions.length ? sMoney(open) : ''}</div></div>
     </div>
     ${equityCurve(pp.equity, start)}
-    <h3>Open positions</h3>${posHtml}
+    <h3>Open positions</h3>${posHtml}${checkinBlock(pp, 'options')}
     ${closed ? `<h3>Closed trades, ${sMoney(realized)} total</h3><table class="trades"><tbody>${closed}</tbody></table>` : ''}
     ${resultsBlock(pp.closed, 'options')}
     ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}
@@ -598,6 +629,7 @@ function renderPerpsPaper(pp) {
       <small>In at ${pfmt(p.entry)}, now ${pfmt(p.mark ?? p.entry)}. ${money(p.margin, 0)} margin, ${h}h held, funding ${p.funding_paid >= 0 ? 'paid' : 'received'} ${money(Math.abs(p.funding_paid))}. Liquidation ${pfmt(p.liq)}</small>
       <small class="num ${pl >= 0 ? 'up' : 'dn'}" style="text-align:right">${signed(pl / p.margin * 100)}</small></div>
       ${p.why ? `<small style="display:block;margin-top:6px;color:var(--muted)">Why opened: ${esc(p.why)}</small>` : ''}
+      ${claudeNote(p, set)}
       ${perpsPositionBar(p)}</div>`;
   }).join('') || `<p class="lead">No open positions. ${on ? 'The next triggered setup will be opened.' : 'Turn perps paper trading on to start.'}</p>`;
   const closed = pp.closed.slice(0, 12).map(c => `<tr><td>${esc(c.label)}<br><span style="color:var(--faint)">${esc(c.reason)}, ${new Date(c.exit_time).toLocaleDateString('en-US', { ...ET, month: 'numeric', day: 'numeric' })}</span></td>
@@ -613,7 +645,7 @@ function renderPerpsPaper(pp) {
       <div class="stat"><div class="l">Open now</div><div class="v num ${openPl >= 0 ? 'up' : 'dn'}">${pp.positions.length} ${pp.positions.length ? sMoney(openPl) : ''}</div></div>
     </div>
     ${equityCurve(pp.equity, start)}
-    <h3>Open positions</h3>${pos}
+    <h3>Open positions</h3>${pos}${checkinBlock(pp, 'perps')}
     ${closed ? `<h3>Closed trades, ${sMoney(realized)} total</h3><table class="trades"><tbody>${closed}</tbody></table>` : ''}
     ${resultsBlock(pp.closed, 'perps')}
     ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}

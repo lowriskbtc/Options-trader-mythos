@@ -1,0 +1,32 @@
+name: claude-checkin
+
+# Claude reviews the open PAPER positions now and closes the ones it judges worth exiting early
+# (see scanner/checkin.py). It starts the regular stock scan and/or perps run with a check-in flag,
+# so the paper accounts are only ever written by one run at a time. Nothing goes to a broker.
+on:
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "Which paper positions Claude should check"
+        type: choice
+        options: [both, options, perps]
+        default: both
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MARKET: ${{ github.event.inputs.market || 'both' }}
+        run: |
+          if [ "$MARKET" != "options" ]; then
+            gh workflow run perps.yml --repo "$GITHUB_REPOSITORY" --ref main -f checkin=true && echo "perps check-in started"
+          fi
+          if [ "$MARKET" != "perps" ]; then
+            gh workflow run scan.yml --repo "$GITHUB_REPOSITORY" --ref main -f mode=checkin && echo "options check-in started"
+          fi

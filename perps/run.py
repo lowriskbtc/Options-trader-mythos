@@ -113,6 +113,7 @@ def scan(hl, now, prev_history=None, fng=None):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--mock", action="store_true")
+    ap.add_argument("--checkin", action="store_true", help="Claude reviews open paper positions now")
     ap.add_argument("--out", default=C.OUTPUT_PATH)
     ap.add_argument("--paper-state", default=paper.STATE_PATH)
     ap.add_argument("--paper-settings", default=paper.SETTINGS_PATH)
@@ -136,7 +137,7 @@ def main(argv=None):
         json.dump(res, f, separators=(",", ":"))
     n = sum(len(s["hits"]) for s in res["scans"].values())
     print(f"Wrote {a.out}: {res['scanned']} markets scanned, {n} setups, reads by {res['insights_by']}")
-    st = paper.step(hl, res, markets, now, paper.load_settings(a.paper_settings), a.paper_state)
+    st = paper.step(hl, res, markets, now, paper.load_settings(a.paper_settings), a.paper_state, checkin=a.checkin)
     print(f"Perps paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
           f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
     log_dir = os.path.join(os.path.dirname(a.paper_state) or ".", "logs")

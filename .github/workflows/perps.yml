@@ -3,7 +3,12 @@ name: perps
 on:
   schedule:
     - cron: "*/15 * * * *"     # every 15 minutes, around the clock
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      checkin:
+        description: "Claude reviews open paper positions now"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -40,7 +45,11 @@ jobs:
       - name: Run tests
         run: python -m pytest -q tests
       - name: Scan perps and step paper trading
-        run: python -m perps.run
+        env:
+          # used only by the Claude check-in on open paper positions (a few calls a day)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CHECKIN: ${{ github.event.inputs.checkin == 'true' && '--checkin' || '' }}
+        run: python -m perps.run $CHECKIN
       - name: Publish
         run: |
           git config user.name "scanner-bot"

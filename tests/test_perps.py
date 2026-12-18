@@ -199,3 +199,46 @@ def test_signal_log_episodes_and_labels(tmp_path):
     first = {r["sid"]: r for r in out}[1]
     assert first["first_hit"] == "target" and first["ret_48h_atr"] > 3 and first["mae_atr"] > -1.5
     assert len(open(tmp_path / "perps_labels.jsonl").read().splitlines()) == len(out)
+
+
+def test_claude_checkin_closes_and_scores_with_shadow(tmp_path, monkeypatch):
+    from scanner import checkin
+    path, st = open_one(tmp_path)
+    pid = str(st["positions"][0]["id"])
+    seen = []
+    monkeypatch.setattr(checkin, "ask", lambda items: seen.extend(items) or {pid: {"action": "close", "confidence": 0.9, "reason": "Momentum faded."}})
+    later = NOW + dt.timedelta(minutes=30)
+    st = paper.step(FakeHL([(100.0, 100.4)]), results(status="ready"), MK, later, S(), path, checkin=True)
+    assert not st["positions"] and st["closed"][0]["reason"].startswith("Claude check-in") and len(st["shadows"]) == 1
+    assert seen[0]["exit_now"] == MK["BTC"]["impact_bid"] and "r_if_closed_now" in seen[0]
+    # the shadow keeps following the rules and gets stopped out later: holding would have lost more
+    st = paper.step(FakeHL([(98.4, 100.2)]), results(status="ready"), MK, later + dt.timedelta(minutes=15), S(), path)
+    assert not st["shadows"]
+    rows = [json.loads(l) for l in open(tmp_path / "logs" / "claude_checkins.jsonl")]
+    assert rows[0]["kind"] == "decision" and rows[0]["acted"]
+    out = rows[-1]
+    assert out["kind"] == "shadow_outcome" and out["claude_edge"] > 0 and out["shadow_reason"].startswith("stop")
+    assert len(open(tmp_path / "logs" / "perps_trades.jsonl").read().splitlines()) == 1      # shadows aren't real trades
+
+
+def test_claude_checkin_holds_below_confidence(tmp_path, monkeypatch):
+    from scanner import checkin
+    path, st = open_one(tmp_path)
+    pid = str(st["positions"][0]["id"])
+    monkeypatch.setattr(checkin, "ask", lambda items: {pid: {"action": "close", "confidence": 0.5, "reason": "Maybe."}})
+    st = paper.step(FakeHL([(100.0, 100.4)]), results(status="ready"), MK, NOW + dt.timedelta(minutes=30), S(), path, checkin=True)
+    assert st["positions"][0]["claude"]["action"] == "close" and not st["positions"][0]["claude"]["acted"]
+
+
+def test_checkin_due_rules():
+    from scanner import checkin
+    ET = dt.timezone(dt.timedelta(hours=-5))
+    cs = checkin.settings_of({})
+    st = {"positions": [{"id": 1}]}
+    t = dt.datetime(2026, 12, 21, 11, 40, tzinfo=ET)
+    assert checkin.due(st, cs, t, "options") and not checkin.due(st, cs, t.replace(hour=11, minute=0), "options")
+    st["checkin"] = {"last": t.isoformat()}
+    assert not checkin.due(st, cs, t + dt.timedelta(minutes=30), "options")
+    assert checkin.due(st, cs, t.replace(hour=15, minute=20), "options")
+    assert not checkin.due(st, cs, t + dt.timedelta(hours=3), "perps") and checkin.due(st, cs, t + dt.timedelta(hours=4), "perps")
+    assert not checkin.due({"positions": []}, cs, t, "perps", force=True)

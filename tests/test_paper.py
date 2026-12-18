@@ -119,3 +119,18 @@ def test_no_reentry_during_cooldown(tmp_path):
     run(FakeChain({100: (2.00, 2.10)}), results(), "open", NOW, settings(), path)
     st = run(FakeChain({100: (3.50, 3.60)}), results(), "monitor", NOW + dt.timedelta(hours=1), settings(), path)
     assert st["closed"] and not st["positions"]   # sold, and the same trigger does not buy it back
+
+
+def test_claude_checkin_closes_at_bid_only_in_market_hours(tmp_path, monkeypatch):
+    from scanner import checkin
+    path = tmp_path / "p.json"
+    st = run(FakeChain({100: (2.00, 2.10)}), results(), "open", NOW, settings(), path)
+    pid = str(st["positions"][0]["id"])
+    monkeypatch.setattr(checkin, "ask", lambda items: {pid: {"action": "close", "confidence": 0.8, "reason": "Stalling at the level."}})
+    after_close = NOW.replace(hour=17)
+    st = paper.step(FakeChain({100: (2.40, 2.50)}), results(status="triggered"), "monitor", after_close, settings(), str(path), checkin=True)
+    assert st["positions"] and not st["positions"][0]["claude"]["acted"]            # market closed: advice only
+    later = NOW + dt.timedelta(hours=1)
+    st = paper.step(FakeChain({100: (2.40, 2.50)}), results(status="triggered"), "monitor", later, settings(), str(path), checkin=True)
+    c = st["closed"][0]
+    assert c["exit_price"] == 2.40 and c["reason"].startswith("Claude check-in") and st["shadows"]
