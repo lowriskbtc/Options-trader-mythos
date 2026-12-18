@@ -185,3 +185,11 @@ def test_monitor_keeps_todays_dropped_setups_dropped():
     assert hits["BBB"]["status"] == "invalid" and hits["BBB"]["dropped_at"]
     prev["trade_date"] = "2026-12-16"                     # a new day re-checks everything
     assert {h["ticker"]: h["status"] for h in monitor(P(), prev, now)["scans"]["breakout"]["hits"]}["AAA"] == "ready"
+
+
+def test_quotes_refresh_only_in_market_hours():
+    from scanner.run import market_open
+    ET = ZoneInfo("America/New_York")
+    assert not market_open(dt.datetime(2026, 12, 18, 8, 26, tzinfo=ET))
+    assert market_open(dt.datetime(2026, 12, 18, 10, 0, tzinfo=ET))
+    assert not market_open(dt.datetime(2026, 12, 19, 10, 0, tzinfo=ET))      # Saturday

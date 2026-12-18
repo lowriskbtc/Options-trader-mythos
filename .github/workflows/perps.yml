@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write      # lets this run start the stock scan (below)
 
 concurrency:
   group: perps
@@ -17,6 +18,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # GitHub's own schedule fires late or not at all, and the outside timer for perps is reliable,
+      # so perps runs start the stock scan too: weekdays 8:40 AM to 6 PM Eastern, every 15 minutes.
+      # The stock scan's "scheduled" mode picks premarket / open / monitor / close and skips repeats.
+      - name: Start the stock scan (weekdays, market day)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          d=$(TZ=America/New_York date +%u); t=$(TZ=America/New_York date +%H%M)
+          if [ "$d" -le 5 ] && [ "$((10#$t))" -ge 840 ] && [ "$((10#$t))" -lt 1800 ]; then
+            gh workflow run scan.yml --repo "$GITHUB_REPOSITORY" --ref main -f mode=scheduled && echo "stock scan started ($t ET)"
+          else
+            echo "outside stock hours ($t ET), not starting the stock scan"
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:

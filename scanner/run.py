@@ -196,6 +196,12 @@ def run(provider, symbols, mode, now=None, prev=None):
     }
 
 
+def market_open(now):
+    """Regular session, with 5 minutes for option quotes to settle after the open."""
+    t = now.astimezone(ET).time()
+    return now.astimezone(ET).weekday() < 5 and dt.time(9, 35) <= t < dt.time(16, 0)
+
+
 def refresh_contracts(provider, h, side, today):
     """Re-pull the option quotes for a hit's expiries around the live price. Keeps the old rows on any error."""
     try:
@@ -209,7 +215,8 @@ def refresh_contracts(provider, h, side, today):
                 continue
             exp = dt.date.fromisoformat(expiry)
             rows += K.evaluate(df, K.pick_strikes(df["strike"].tolist(), px, side), side, expiry, (exp - today).days, earn, exp)
-        if rows:
+        quoted = [r for r in rows if r.get("spread_pct") is not None]
+        if quoted:            # blank quotes (pre-market, halted) never replace real ones
             h["contracts"], h["liquid_contracts"] = rows, sum(r["passes"] for r in rows)
             h["contracts_time"] = dt.datetime.now(ET).isoformat()
     except Exception as e:
@@ -232,7 +239,7 @@ def monitor(provider, prev, now):
                 h["status"], h["status_note"] = W.status(key, h["metrics"], px)
                 if h["status"] == "invalid":
                     h["dropped_at"] = now.isoformat()
-                elif h.get("contracts"):
+                elif h.get("contracts") and market_open(now):
                     refresh_contracts(provider, h, scan.get("side"), now.date())
         scan["hits"].sort(key=lambda h: (W.ORDER.get(h.get("status"), 0), -h.get("liquid_contracts", 0), h["ticker"]))
     res["mode"], res["generated_at"] = "monitor", now.isoformat()
