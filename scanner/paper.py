@@ -111,6 +111,9 @@ def trade_row(p, done):
         "underlying_move_pct": TL.rnd((und1 - und0) / und0 * 100 * d, 3) if und0 and und1 else None,
         "best_mark_pct": TL.rnd((peak - entry) / entry * 100, 2) if peak else None,
         "worst_mark_pct": TL.rnd((trough - entry) / entry * 100, 2) if trough else None,
+        "weekend_holds": len(p.get("weekend_holds", [])),
+        "weekend_hold_edge": TL.rnd(sum(done["pnl"] - w["pnl_if_sold_before"] for w in p.get("weekend_holds", [])), 2)
+        if p.get("weekend_holds") else None,
         "features": p.get("at_entry") or {}, "why": p.get("why"),
     }
 
@@ -139,6 +142,10 @@ def _close(state, p, price, now, reason):
     try:
         from . import tradelog as TL
         TL.append(os.path.join(LOG_DIR, "options_trades.jsonl"), [trade_row(p, done)])
+        TL.append(os.path.join(LOG_DIR, "options_weekend.jsonl"), [{
+            "kind": "result", "t": now.isoformat(), "id": p["id"], "label": p["label"], "from_date": w["from_date"],
+            "to_date": w["to_date"], "pnl_if_sold_before": w["pnl_if_sold_before"], "final_pnl": done["pnl"],
+            "hold_edge": round(done["pnl"] - w["pnl_if_sold_before"], 2), "exit_reason": reason} for w in p.get("weekend_holds", [])])
     except Exception as e:
         print(f"trade log failed: {type(e).__name__}: {e}")
     _event(state, now, f"Sold {p['qty']} {p['label']} at ${price:.2f}: {reason}, "
@@ -262,6 +269,7 @@ def manage(state, settings, provider, results, mode, now, underlying):
             p["trough"] = min(p.get("trough", p["entry_price"]), p["mark"])
         if mode not in LIVE_MODES or not q or q["bid"] <= 0 or not _market_open(now):
             continue      # exits only on live quotes during market hours
+        _track_weekend(p, q["bid"], now)
         gain = (q["bid"] - p["entry_price"]) / p["entry_price"] * 100
         dte = (exp - today).days
         h = hits.get(p["ticker"])
@@ -276,6 +284,31 @@ def manage(state, settings, provider, results, mode, now, underlying):
             reason = "setup turned invalid"
         if reason:
             _close(state, p, q["bid"], now, reason)
+
+
+def _track_weekend(p, bid, now):
+    """Remember each day's last bid. On the first check after a weekend or holiday, record what
+    selling before the break would have made and how much the price moved across it
+    (docs/data/logs/options_weekend.jsonl). When the trade closes, a "result" row compares its final
+    P&L with selling before each break it was held through."""
+    if p.get("shadow"):
+        return
+    today = now.date().isoformat()
+    eod = p.get("eod")
+    if eod and eod["date"] != today:
+        days = (now.date() - dt.date.fromisoformat(eod["date"])).days
+        if days >= 2:
+            rec = {"from_date": eod["date"], "from_bid": eod["bid"], "to_date": today, "to_bid": bid, "calendar_days": days,
+                   "pnl_if_sold_before": round(eod["bid"] * 100 * p["qty"] - FEE_PER_CONTRACT * p["qty"] - p["cost"], 2),
+                   "gap_change_usd": round((bid - eod["bid"]) * 100 * p["qty"], 2)}
+            p.setdefault("weekend_holds", []).append(rec)
+            try:
+                from . import tradelog as TL
+                TL.append(os.path.join(LOG_DIR, "options_weekend.jsonl"),
+                          [{"kind": "gap", "t": now.isoformat(), "id": p["id"], "label": p["label"], **rec}])
+            except Exception as e:
+                print(f"weekend log failed: {type(e).__name__}")
+    p["eod"] = {"date": today, "bid": bid, "t": now.isoformat()}
 
 
 def _entry_facts(h, c):

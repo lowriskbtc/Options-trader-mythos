@@ -1,3 +1,4 @@
+import json
 import datetime as dt
 from zoneinfo import ZoneInfo
 
@@ -134,3 +135,18 @@ def test_claude_checkin_closes_at_bid_only_in_market_hours(tmp_path, monkeypatch
     st = paper.step(FakeChain({100: (2.40, 2.50)}), results(status="triggered"), "monitor", later, settings(), str(path), checkin=True)
     c = st["closed"][0]
     assert c["exit_price"] == 2.40 and c["reason"].startswith("Claude check-in") and st["shadows"]
+
+
+def test_weekend_hold_is_scored_against_selling_friday(tmp_path):
+    path = tmp_path / "p.json"
+    fri = dt.datetime(2026, 12, 18, 15, 50, tzinfo=NOW.tzinfo)
+    run(FakeChain({100: (2.00, 2.10)}), results(), "open", fri.replace(hour=10), settings(), path)
+    run(FakeChain({100: (2.40, 2.50)}), results(status="ready"), "monitor", fri, settings(), path)        # Friday's last bid 2.40
+    mon = dt.datetime(2026, 12, 21, 10, 0, tzinfo=NOW.tzinfo)
+    st = run(FakeChain({100: (2.20, 2.30)}), results(status="ready"), "monitor", mon, settings(), path)  # opens lower
+    w = st["positions"][0]["weekend_holds"][0]
+    assert w["calendar_days"] == 3 and w["gap_change_usd"] == round(-0.20 * 100 * 2, 2)
+    st = run(FakeChain({100: (3.20, 3.30)}), results(status="ready"), "monitor", mon.replace(hour=11), settings(), path)
+    rows = [json.loads(l) for l in open(tmp_path / "logs" / "options_weekend.jsonl")]
+    assert [r["kind"] for r in rows] == ["gap", "result"]
+    assert rows[1]["hold_edge"] == round(st["closed"][0]["pnl"] - w["pnl_if_sold_before"], 2) and rows[1]["hold_edge"] > 0
