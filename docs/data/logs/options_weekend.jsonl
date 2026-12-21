@@ -1,1 +1,2 @@
 {"kind":"gap","t":"2026-12-21T10:00:53.404739-05:00","id":1,"label":"VZ $50 call 12/31","from_date":"2026-12-18","from_bid":0.71,"to_date":"2026-12-21","to_bid":0.55,"calendar_days":3,"pnl_if_sold_before":161.46,"gap_change_usd":-144.0}
+{"kind":"result","t":"2026-12-21T15:00:51.043457-05:00","id":1,"label":"VZ $50 call 12/31","from_date":"2026-12-18","to_date":"2026-12-21","pnl_if_sold_before":161.46,"final_pnl":242.46,"hold_edge":81.0,"exit_reason":"target +50% reached"}
