@@ -651,8 +651,9 @@ function renderPerpsPaper(pp) {
     ${log ? `<h3>Activity</h3><ul class="log">${log}</ul>` : ''}
     ${url ? `<p class="lead" style="margin-top:14px">To turn it on, off or reset, <a href="${url}" target="_blank" rel="noopener" style="color:var(--muted)">run the paper workflow</a> and pick <b>perps</b>.</p>` : ''}`;
 }
-// Overall crypto market mood: one score from breadth, trend, BTC and funding (perps/sentiment.py).
-function renderMood(m) {
+// Overall market mood: one score from -100 to 100. Crypto: breadth, trend, BTC and funding (perps/sentiment.py).
+// Stocks: breadth, trend, SPY and QQQ, and the VIX (scanner/sentiment.py).
+function renderMood(m, kind = 'crypto') {
   const el = $('mood');
   if (!m) { el.hidden = true; return; }
   el.hidden = false;
@@ -664,20 +665,40 @@ function renderMood(m) {
     ${zones.map(([a, b], i) => `<rect x="${x(a) + 1}" y="8" width="${x(b) - x(a) - 2}" height="8" rx="3" fill="${tones[i]}" opacity="${op[i]}"/>`).join('')}
     <circle cx="${x(m.score)}" cy="12" r="8" fill="${col(m.score)}" stroke="${css('--panel')}" stroke-width="3"/>
     <text x="8" y="36">Risk-off</text><text x="${W / 2}" y="36" text-anchor="middle">Mixed</text><text x="${W - 8}" y="36" text-anchor="end">Risk-on</text></svg>`;
-  const h = (m.history || []).filter(p => p.t >= Date.now() - 26 * 36e5);
+  const stocks = kind === 'stocks', h = (m.history || []).filter(p => p.t >= Date.now() - (stocks ? 7 * 864e5 : 26 * 36e5));
+  const ago = ms => ms >= 48 * 36e5 ? Math.round(ms / 864e5) + ' days ago' : Math.max(1, Math.round(ms / 36e5)) + ' hours ago';
   let trail = '';
   if (h.length >= 3) {
     const H = 76, t0 = h[0].t, t1 = h[h.length - 1].t, sc = h.map(p => p.score), hi = Math.min(100, Math.max(...sc, 10) + 5), lo = Math.max(-100, Math.min(...sc, -10) - 5);
     const X = t => 8 + (t - t0) / ((t1 - t0) || 1) * (W - 16), Y = v => 6 + (hi - v) / (hi - lo) * (H - 24);
     const line = h.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ',' + Y(p.score).toFixed(1)).join('');
-    trail = `<svg class="trail" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mood score over the last ${Math.round((t1 - t0) / 36e5)} hours">
+    trail = `<svg class="trail" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mood score from ${ago(t1 - t0)} to now">
       <line x1="8" x2="${W - 8}" y1="${Y(0)}" y2="${Y(0)}" stroke="${css('--line')}" stroke-dasharray="4 4"/>
       <path d="${line}" fill="none" stroke="${col(m.score)}" stroke-width="2" stroke-linejoin="round"/>
       <circle cx="${X(t1)}" cy="${Y(sc[sc.length - 1])}" r="4" fill="${col(m.score)}"/>
-      <text x="8" y="${H - 2}">${Math.round((t1 - t0) / 36e5)} hours ago</text><text x="${W - 12}" y="${Y(0) - 4}" text-anchor="end">0</text><text x="${W - 8}" y="${H - 2}" text-anchor="end">now</text></svg>`;
+      <text x="8" y="${H - 2}">${ago(t1 - t0)}</text><text x="${W - 12}" y="${Y(0) - 4}" text-anchor="end">0</text><text x="${W - 8}" y="${H - 2}" text-anchor="end">now</text></svg>`;
   }
   const coin = (n, c) => c ? `<div class="stat"><div class="l">${n}</div><div class="v num">${pfmt(c.price)} <span class="${(c.change_24h_pct ?? 0) >= 0 ? 'up' : 'dn'}" style="font-size:14px">${signed(c.change_24h_pct)}</span></div>
     <small>${c.above_sma20 && c.above_sma50 ? 'Above' : !c.above_sma20 && !c.above_sma50 ? 'Below' : 'Between'} its 20- and 50-hour averages</small></div>` : '';
+  const head = `<h2>Market mood</h2>
+    <div class="mood-head"><span class="name" style="color:${col(m.score)}">${esc(m.label)}</span><span class="score num">${m.score > 0 ? '+' : m.score < 0 ? '−' : ''}${Math.abs(m.score)} of 100</span></div>
+    ${gauge}
+    <p>${esc(m.summary.replace(/^[^:]+:\s*/, '').replace(/^./, c => c.toUpperCase()))}</p>
+    ${trail}`;
+  if (stocks) {
+    const ix = (sym, name) => { const c = (m.indexes || {})[sym]; return c ? `<div class="stat"><div class="l">${name} (${sym})</div><div class="v num">${pfmt(c.price)} <span class="${(c.change_pct ?? 0) >= 0 ? 'up' : 'dn'}" style="font-size:14px">${signed(c.change_pct)}</span></div>
+      <small>${c.above_sma20 && c.above_sma50 ? 'Above' : !c.above_sma20 && !c.above_sma50 ? 'Below' : 'Between'} its 20- and 50-day averages</small></div>` : ''; };
+    const v = m.vix, n = m.stocks || 1;
+    el.innerHTML = head + `<div class="stats">
+      ${m.stocks ? `<div class="stat"><div class="l">Up last session</div><div class="v num">${m.up} of ${m.stocks}</div>
+        <div class="split" aria-hidden="true"><i style="width:${m.up / n * 100}%;background:var(--call)"></i><i style="width:${(n - m.up - m.down) / n * 100}%"></i><i style="width:${m.down / n * 100}%;background:var(--put)"></i></div></div>` : ''}
+      ${m.trend_stocks ? `<div class="stat"><div class="l">Above 50-day average</div><div class="v num">${Math.round(m.above_sma50 / m.trend_stocks * 100)}%</div><small>${m.above_sma50} of ${m.trend_stocks} scanned</small></div>` : ''}
+      ${ix('SPY', 'S&amp;P 500')}${ix('QQQ', 'Nasdaq 100')}
+      ${v ? `<div class="stat"><div class="l">VIX</div><div class="v num">${v.value.toFixed(1)}</div><small>${v.value < v.sma20 ? 'Below' : 'Above'} its 20-day average of ${v.sma20.toFixed(1)}</small></div>` : ''}
+    </div>
+    <div class="src">From the stocks and ETFs this scanner covers, with SPY, QQQ and the VIX from Yahoo. Price checks update the indexes and the VIX; breadth comes from the last full scan. Logged with every setup and paper trade to test whether it helps. Describes the market; it isn't a trade signal.</div>`;
+    return;
+  }
   const f = m.funding_apr_pct, fg = m.fear_greed;
   el.innerHTML = `<h2>Market mood</h2>
     <div class="mood-head"><span class="name" style="color:${col(m.score)}">${esc(m.label)}</span><span class="score num">${m.score > 0 ? '+' : m.score < 0 ? '−' : ''}${Math.abs(m.score)} of 100</span></div>
@@ -736,8 +757,8 @@ function render() {
   $('lgUp').textContent = S.view === 'perps' ? 'Longs' : 'Calls';
   $('lgDn').textContent = S.view === 'perps' ? 'Shorts' : 'Puts';
   if (S.view === 'perps') return renderPerps();
-  $('mood').hidden = true;
-  const d = S.data; if (!d) return;
+  const d = S.data; if (!d) { $('mood').hidden = true; return; }
+  renderMood(d.sentiment, 'stocks');
   const runs = d.runs || {}, today = etDay(d.generated_at);
   $('title').textContent = d.trade_date ? 'Setups for ' + longDate(d.trade_date) : 'Setups';
   const latest = MODE[d.mode] ? `${MODE[d.mode]} at ${etTime(d.generated_at)} ET` : `Scanned ${etTime(d.generated_at)} ET`;

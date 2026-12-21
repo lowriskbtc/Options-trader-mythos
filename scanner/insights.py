@@ -137,6 +137,7 @@ def _facts(results):
                 "earnings_date": h.get("earnings_date"), "earnings_before_expiry": h.get("earnings_before_exp"),
                 "best_contract": best and {k: best.get(k) for k in ("strike", "expiry", "dte", "bid", "ask", "spread_pct", "open_interest", "fail_reasons")},
                 "best_contract_passes_liquidity": ok,
+                "market_mood": (results.get("sentiment") or {}).get("summary"),
             })
     return rows
 
@@ -144,7 +145,7 @@ def _facts(results):
 SYSTEM = (
     "You write short reads of options setups for a personal scanner dashboard. For each setup, write 2 to 3 plain sentences: "
     "where price sits against the level that triggers it, what would trigger or invalidate it, and whether its best contract "
-    "is liquid enough to trade (mention the earnings date if it falls before expiry). Use only the numbers given, with dollar "
+    "is liquid enough to trade (mention the earnings date if it falls before expiry, and the overall market mood if it works for or against the setup). Use only the numbers given, with dollar "
     "signs and 2 decimals for prices. Describe; never tell the reader to buy, sell or hold, and make no predictions. "
     "Reply with only a JSON object mapping each ticker to its read."
 )

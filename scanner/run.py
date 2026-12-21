@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from . import config as C
 from . import contracts as K
+from . import sentiment
 from . import signals
 from . import tradelog
 from . import paper
@@ -140,7 +141,13 @@ def run(provider, symbols, mode, now=None, prev=None):
 
     # 2) current price + status (pre-market / open)
     all_syms = sorted({h["ticker"] for v in hits.values() for h in v})
-    live = provider.live_prices(all_syms) if mode != "close" else {}
+    mood_syms = [s for s, _ in sentiment.INDEXES] + [sentiment.VIX]
+    live = provider.live_prices(all_syms + mood_syms) if mode != "close" else {}
+    try:                      # the market mood is logged with every setup; it must never stop a scan
+        mood = sentiment.full(provider, bars, now, live, (prev or {}).get("sentiment"), closed=mode == "close")
+    except Exception as e:
+        print(f"market mood failed: {type(e).__name__}: {e}")
+        mood = (prev or {}).get("sentiment")
 
     # 3) weekly check, earnings, contracts
     cache, out_scans = {}, {}
@@ -196,6 +203,7 @@ def run(provider, symbols, mode, now=None, prev=None):
         "chase_pct": C.WATCH["max_chase_pct"],
         "pullback_band_pct": C.PULLBACK["sma20_band_pct"],
         "scans": out_scans,
+        "sentiment": mood,
         "errors": errors, "notes": notes,
     }
 
@@ -232,7 +240,11 @@ def monitor(provider, prev, now):
     res = json.loads(json.dumps(prev))
     same_day = res.get("trade_date") == now.date().isoformat()
     syms = sorted({h["ticker"] for s in res["scans"].values() for h in s["hits"]})
-    live = provider.live_prices(syms)
+    live = provider.live_prices(syms + [s for s, _ in sentiment.INDEXES] + [sentiment.VIX])
+    try:
+        res["sentiment"] = sentiment.refresh(res.get("sentiment"), live, now)
+    except Exception as e:
+        print(f"market mood refresh failed: {type(e).__name__}: {e}")
     for key, scan in res["scans"].items():
         for h in scan["hits"]:
             if same_day and h.get("status") == "invalid":

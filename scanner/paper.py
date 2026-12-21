@@ -184,6 +184,8 @@ def _checkin_facts(state, results, settings, now):
             "rsi_14": m.get("rsi"), "sma20": m.get("sma20"), "sma50": m.get("sma50"),
             "trigger_level": m.get("next_high20") if p["scan"] == "breakout" else m.get("next_low20") if p["scan"] == "breakdown" else m.get("sma20"),
             "why_bought": p.get("why"),
+            "market_mood": (results.get("sentiment") or {}).get("summary"),
+            "market_mood_at_entry": (p.get("at_entry") or {}).get("mood_label"),
         }
     return out
 
@@ -311,15 +313,16 @@ def _track_weekend(p, bid, now):
     p["eod"] = {"date": today, "bid": bid, "t": now.isoformat()}
 
 
-def _entry_facts(h, c):
+def _entry_facts(h, c, mood=None):
     """The numbers behind an entry, kept with the trade so the rules can be tuned from results."""
     from . import config as C
+    from .sentiment import brief
     m = h.get("metrics") or {}
     r = lambda v, n=3: None if v is None else round(float(v), n)
     return {"rules": C.RULES, "spread_pct": r(c.get("spread_pct"), 1), "open_interest": c.get("open_interest"),
             "iv": c.get("iv"), "dte": c.get("dte"), "rsi": r(m.get("rsi"), 1), "vol_ratio": r(m.get("vol_ratio")),
             "bb_rank": r(m.get("bb_rank"), 1), "gap_pct": r((h.get("live") or {}).get("gap_pct"), 2),
-            "status_note": h.get("status_note")}
+            "status_note": h.get("status_note"), **brief(mood)}
 
 
 def enter(state, settings, provider, results, mode, now):
@@ -367,7 +370,7 @@ def enter(state, settings, provider, results, mode, now):
                  "entry_price": ask, "entry_time": now.isoformat(), "entry_underlying": round(price, 2),
                  "cost": round(cost, 2), "bid": best["bid"], "ask": ask, "mark": best["mid"], "mark_time": now.isoformat(),
                  "peak": ask, "underlying_last": round(price, 2), "why": h.get("insight"),
-                 "at_entry": _entry_facts(h, best)}
+                 "at_entry": _entry_facts(h, best, results.get("sentiment"))}
             state["next_id"] += 1
             state["cash"] -= cost
             state["positions"].append(p)

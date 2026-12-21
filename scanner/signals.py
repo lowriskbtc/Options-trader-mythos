@@ -45,6 +45,8 @@ def log(results, mode, now, bought=(), log_dir=TL.LOG_DIR):
     sig_path, _, state_path = _paths(log_dir)
     st = TL.load_json(state_path, {"next_id": 1, "open": {}, "pending": []})
     today = now.date().isoformat()
+    from .sentiment import brief
+    mood = brief(results.get("sentiment"))
     rows = []
     for key, scan in (results.get("scans") or {}).items():
         for h in scan.get("hits", []):
@@ -63,7 +65,7 @@ def log(results, mode, now, bought=(), log_dir=TL.LOG_DIR):
             f = _features(h)
             rows.append({"sid": sid, "episode": ep["episode"], "event": "seen" if new else status, "status": status,
                          "t": now.isoformat(), "day": today, "mode": mode, "rules": C.RULES, "ticker": t, "setup": key,
-                         "side": scan.get("side"), "bought": t in bought, "note": h.get("status_note"), **f})
+                         "side": scan.get("side"), "bought": t in bought, "note": h.get("status_note"), **f, **mood})
             ep["status"] = status
             price = f["live"] or f["close"]
             if price and rows[-1]["event"] in ("seen", "triggered"):
