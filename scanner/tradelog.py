@@ -92,3 +92,23 @@ def summary(values):
     half = 1.96 * sd / math.sqrt(n) if sd is not None else None
     return {"n": n, "mean": rnd(mean), "sd": rnd(sd), "low": rnd(mean - half) if half is not None else None,
             "high": rnd(mean + half) if half is not None else None}
+
+
+def paper_summary(st, value, now, tz="America/New_York"):
+    """A small summary of a paper account for the Home screen widget: value, total P&L since the start,
+    and today's P&L since midnight Eastern (against the last value recorded before midnight)."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    midnight = now.astimezone(ZoneInfo(tz)).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = st.get("starting_cash") or (st.get("settings") or {}).get("starting_cash") or 10000.0
+    base = None
+    for e in st.get("equity", []):
+        try:
+            if dt.datetime.fromisoformat(e["t"]) < midnight:
+                base = e["equity"]
+        except (KeyError, TypeError, ValueError):
+            continue
+    base = start if base is None else base
+    return {"on": bool((st.get("settings") or {}).get("enabled")), "value": round(value, 2),
+            "pl": round(value - start, 2), "day_pl": round(value - base, 2), "open": len(st.get("positions", [])),
+            "day_start": midnight.isoformat()}

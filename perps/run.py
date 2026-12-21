@@ -25,6 +25,7 @@ def clean(o):
     return o
 from . import config as C
 from . import paper, reads, sentiment, signals
+from scanner import tradelog as TL
 from .hl import HL, MockHL, INTERVAL_MS
 from .setups import ORDER, SCANS, past_trigger_atr, snapshot, status
 
@@ -141,9 +142,7 @@ def main(argv=None):
     print(f"Perps paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
           f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
     # a small paper summary inside perps.json, for the Home screen widget (perps_paper.json keeps growing)
-    eq = paper.equity(st)
-    res["paper"] = {"on": bool(st["settings"]["enabled"]), "value": round(eq, 2),
-                    "pl": round(eq - st["starting_cash"], 2), "open": len(st["positions"])}
+    res["paper"] = TL.paper_summary(st, paper.equity(st), now)
     with open(a.out, "w") as f:
         json.dump(res, f, separators=(",", ":"))
     log_dir = os.path.join(os.path.dirname(a.paper_state) or ".", "logs")

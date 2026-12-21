@@ -150,3 +150,13 @@ def test_weekend_hold_is_scored_against_selling_friday(tmp_path):
     rows = [json.loads(l) for l in open(tmp_path / "logs" / "options_weekend.jsonl")]
     assert [r["kind"] for r in rows] == ["gap", "result"]
     assert rows[1]["hold_edge"] == round(st["closed"][0]["pnl"] - w["pnl_if_sold_before"], 2) and rows[1]["hold_edge"] > 0
+
+
+def test_paper_summary_day_pl():
+    from scanner import tradelog as TL
+    ET = NOW.tzinfo
+    st = {"starting_cash": 10000.0, "settings": {"enabled": True}, "positions": [{}],
+          "equity": [{"t": "2026-12-18T15:55:00-05:00", "equity": 10100.0}, {"t": "2026-12-21T10:00:00-05:00", "equity": 10150.0}]}
+    s = TL.paper_summary(st, 10180.0, dt.datetime(2026, 12, 21, 11, 0, tzinfo=ET))
+    assert s["pl"] == 180.0 and s["day_pl"] == 80.0 and s["open"] == 1 and s["on"]
+    assert TL.paper_summary({"starting_cash": 10000.0, "equity": []}, 10010.0, dt.datetime(2026, 12, 21, 11, 0, tzinfo=ET))["day_pl"] == 10.0

@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from . import config as C
 from . import contracts as K
 from . import signals
+from . import tradelog
 from . import paper
 from . import insights
 from . import watch as W
@@ -317,6 +318,9 @@ def main(argv=None):
 
     if mode != "premarket":
         st = paper.step(p, result, mode, now, paper.load_settings(a.paper_settings), a.paper_state, checkin=a.checkin)
+        result["paper"] = tradelog.paper_summary(st, paper.equity(st), now)   # for the Home screen widget
+        with open(a.out, "w") as f:
+            json.dump(result, f, separators=(",", ":"))
         print(f"Paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
               f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
         bought = {x["ticker"] for x in st["positions"] if x["entry_time"] == now.isoformat()}
