@@ -140,6 +140,12 @@ def main(argv=None):
     st = paper.step(hl, res, markets, now, paper.load_settings(a.paper_settings), a.paper_state, checkin=a.checkin)
     print(f"Perps paper: {'on' if st['settings']['enabled'] else 'off'}, {len(st['positions'])} open, "
           f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
+    # a small paper summary inside perps.json, for the Home screen widget (perps_paper.json keeps growing)
+    eq = paper.equity(st)
+    res["paper"] = {"on": bool(st["settings"]["enabled"]), "value": round(eq, 2),
+                    "pl": round(eq - st["starting_cash"], 2), "open": len(st["positions"])}
+    with open(a.out, "w") as f:
+        json.dump(res, f, separators=(",", ":"))
     log_dir = os.path.join(os.path.dirname(a.paper_state) or ".", "logs")
     try:
         entered = {p["coin"] for p in st["positions"] if p["opened"] == now.isoformat()}
