@@ -7,6 +7,8 @@ Each run (every ~15 minutes):
   2. charges funding for the hours held (longs pay positive funding, shorts receive it)
   3. closes on the time limit or when the setup turns invalid
   4. if paper trading is on, opens positions on setups that just triggered
+  5. shadow mood exits: when the market mood swings far against an open position, logs what closing
+     right then would have made, and later the real result next to it (it never closes anything)
 
 Fills: market entries at Hyperliquid's impact price (what a real taker order would pay), taker fee
 on both sides. Stop and target exits fill at the level (or at the candle's open if it gapped through)
@@ -38,6 +40,8 @@ DEFAULTS = {
     "reentry_cooldown_hours": 12,
     # Claude reviews open positions and can close them early (see scanner/checkin.py)
     "claude_checkin": {"auto": True, "act": True, "min_confidence": 0.7, "every_hours": 4},
+    # Shadow only: log a would-be exit the first time the mood moves this many points against a position
+    "mood_exit_shadow": {"swings": [20, 30, 45]},
 }
 
 
@@ -134,6 +138,7 @@ def trade_row(p, done, s=None):
         "mae_atr": TL.rnd(mv(worst) / atr, 3) if worst is not None and atr else None,
         "reason": done["reason"], "exit_kind": _kind(done["reason"]), "win": done["pnl"] > 0,
         "features": p.get("at_entry") or {}, "why": p.get("why"),
+        "mood_exits": p.get("mood_exits") or {},
     }
 
 
@@ -164,6 +169,7 @@ def _close(st, s, p, price, now, reason, bar_ms=None, slip_bps=None):
     st["closed"].insert(0, done)
     if p.get("shadow"):           # a position Claude closed early, still followed under the rules
         return done
+    _mood_exit_result(p, done, now)
     try:
         TL.append(os.path.join(LOG_DIR, "perps_trades.jsonl"), [trade_row(p, done, s)])
     except Exception as e:
@@ -171,6 +177,54 @@ def _close(st, s, p, price, now, reason, bar_ms=None, slip_bps=None):
     _event(st, now, f"Closed {p['label']} at {_px(price)}: {reason}, "
                     f"{'+' if pnl >= 0 else '−'}${abs(pnl):,.2f} ({'+' if pnl >= 0 else '−'}{abs(done['pnl_pct']):.1f}% on margin)")
     return done
+
+
+def _mood_exit_pnl(p, px, s):
+    """Net P&L if the position were closed at px now: price move minus both fees and funding so far."""
+    fee = abs(px * p["size"]) * s["taker_fee_bps"] / 10_000
+    return round(upnl(p, px) - fee - p["entry_fee"] - p["funding_paid"], 2)
+
+
+def _mood_exits(st, s, results, markets, now):
+    """Shadow only. For each open position, the first time the mood has moved `swing` points against it
+    since entry, record what a market exit right then would have made. Nothing is closed."""
+    swings = sorted((s.get("mood_exit_shadow") or {}).get("swings") or [])
+    mood = (results.get("sentiment") or {}).get("score")
+    if not swings or mood is None:
+        return
+    for p in st["positions"]:
+        m0 = (p.get("at_entry") or {}).get("mood")
+        if m0 is None:
+            continue
+        against = (m0 - mood) * _dir(p)            # points the mood has moved against this side
+        px = _exit_price(p, markets.get(p["coin"]) or {})
+        if not px:
+            continue
+        seen = p.setdefault("mood_exits", {})
+        for w in swings:
+            if against >= w and str(w) not in seen:
+                row = {"t": now.isoformat(), "swing": w, "mood_entry": m0, "mood_now": mood, "price": px,
+                       "pnl_if_closed": _mood_exit_pnl(p, px, s)}
+                seen[str(w)] = row
+                try:
+                    TL.append(os.path.join(LOG_DIR, "perps_mood_exits.jsonl"),
+                              [{"kind": "trigger", "market": "perps", "id": p["id"], "label": p["label"], **row}])
+                except Exception as e:
+                    print(f"mood exit log failed: {type(e).__name__}: {e}")
+
+
+def _mood_exit_result(p, done, now):
+    """When a position closes, log the real result next to each mood exit it triggered.
+    mood_edge > 0 means the mood exit would have made more than what actually happened."""
+    rows = [{"kind": "result", "market": "perps", "t": now.isoformat(), "id": p["id"], "label": p["label"],
+             "swing": int(w), "trigger_time": e["t"], "pnl_if_closed": e["pnl_if_closed"], "final_pnl": done["pnl"],
+             "final_reason": done["reason"], "mood_edge": round(e["pnl_if_closed"] - done["pnl"], 2)}
+            for w, e in sorted((p.get("mood_exits") or {}).items(), key=lambda x: int(x[0]))]
+    if rows:
+        try:
+            TL.append(os.path.join(LOG_DIR, "perps_mood_exits.jsonl"), rows)
+        except Exception as e:
+            print(f"mood exit log failed: {type(e).__name__}: {e}")
 
 
 def _exit_price(p, mk):
@@ -374,6 +428,10 @@ def step(hl, results, markets, now, settings=None, path=STATE_PATH, checkin=Fals
     if st["positions"]:
         manage(st, s, hl, results, markets, now)
     _manage_shadows(st, s, hl, results, markets, now)
+    try:
+        _mood_exits(st, s, results, markets, now)      # logs only; it never closes a position
+    except Exception as e:
+        print(f"mood exit shadow error: {type(e).__name__}: {e}")
     enter(st, s, results, markets, now)
     try:
         _run_checkin(st, s, results, markets, now, checkin)

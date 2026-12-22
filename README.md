@@ -139,3 +139,7 @@ Claude reviews every open paper position and decides **hold** (let the stop, tar
 - **On request:** **Ask Claude to check now** on the dashboard, or **Actions → claude-checkin → Run workflow**.
 - **Settings:** `claude_checkin` in `paper_settings.json` / `perps_settings.json`: `auto`, `act` (false = advice only), `min_confidence`, `times` (options), `every_hours` (perps).
 - **Is it helping?** Each position Claude closes keeps running as a "shadow" under the normal rules. When the shadow exits, `docs/data/logs/options_checkins.jsonl` or `perps_checkins.jsonl` gets a `shadow_outcome` row with `claude_edge`: the early exit's P&L minus what holding would have made. Every decision is in the same file.
+
+### Shadow mood exits (crypto, test only)
+
+Checks whether getting out when the market turns would beat the normal stop and target rules. It never closes anything. On every run, for each open crypto position, it measures how far the market mood (−100 to +100) has moved against the position since entry: a fall for a long, a rise for a short. The first time that reaches 20, 30 and then 45 points, `docs/data/logs/perps_mood_exits.jsonl` gets a `trigger` row with what a market exit right then would have made after fees and funding (`pnl_if_closed`). When the real trade closes, a `result` row puts it beside the real outcome: `mood_edge` = `pnl_if_closed` − `final_pnl`. A positive edge means the mood exit would have done better. The swings are set in `mood_exit_shadow` in `perps/paper.py`, and each trade row in `perps_trades.jsonl` carries its `mood_exits`.

@@ -242,3 +242,34 @@ def test_checkin_due_rules():
     assert checkin.due(st, cs, t.replace(hour=15, minute=20), "options")
     assert not checkin.due(st, cs, t + dt.timedelta(hours=3), "perps") and checkin.due(st, cs, t + dt.timedelta(hours=4), "perps")
     assert not checkin.due({"positions": []}, cs, t, "perps", force=True)
+
+
+def test_mood_exit_shadow_logs_but_never_closes(tmp_path):
+    path = str(tmp_path / "p.json")
+    res = lambda score, status="triggered": {**results(status=status), "sentiment": {"score": score, "label": "x"}}
+    st = paper.step(FakeHL([]), res(60), MK, NOW, S(), path)
+    assert st["positions"][0]["at_entry"]["mood"] == 60
+    # mood falls 35 points against the long: the 20 and 30 swings trigger, nothing closes
+    st = paper.step(FakeHL([(99.9, 100.1)]), res(25, "ready"), MK, NOW + dt.timedelta(minutes=15), S(), path)
+    p = st["positions"][0]
+    assert set(p["mood_exits"]) == {"20", "30"} and len(st["closed"]) == 0
+    assert p["mood_exits"]["30"]["price"] == 99.95 and p["mood_exits"]["30"]["pnl_if_closed"] < 0
+    # a later, bigger swing adds 45 but keeps the first prices
+    st = paper.step(FakeHL([(99.9, 100.1)]), res(0, "ready"), MK, NOW + dt.timedelta(minutes=30), S(), path)
+    assert set(st["positions"][0]["mood_exits"]) == {"20", "30", "45"}
+    # the target is hit: one result row per swing, with the real outcome beside it
+    st = paper.step(FakeHL([(100.0, 104.0)]), res(0, "ready"), MK, NOW + dt.timedelta(minutes=45), S(), path)
+    assert st["closed"][0]["reason"].startswith("target")
+    logs = [json.loads(l) for l in open(tmp_path / "logs" / "perps_mood_exits.jsonl")]
+    assert [r["kind"] for r in logs] == ["trigger"] * 3 + ["result"] * 3
+    r30 = [r for r in logs if r["kind"] == "result" and r["swing"] == 30][0]
+    assert r30["final_pnl"] > 0 and r30["mood_edge"] == round(r30["pnl_if_closed"] - r30["final_pnl"], 2) and r30["mood_edge"] < 0
+    trade = json.loads(open(tmp_path / "logs" / "perps_trades.jsonl").read().splitlines()[-1])
+    assert set(trade["mood_exits"]) == {"20", "30", "45"}
+    # a short is the mirror: the mood rising is against it
+    (tmp_path / "s").mkdir()
+    path2 = str(tmp_path / "s" / "p.json")
+    paper.step(FakeHL([]), {**results(side="short", key="breakdown_short"), "sentiment": {"score": -50}}, MK, NOW, S(), path2)
+    st = paper.step(FakeHL([(99.9, 100.1)]), {**results(status="ready", side="short", key="breakdown_short"), "sentiment": {"score": -25}},
+                    MK, NOW + dt.timedelta(minutes=15), S(), path2)
+    assert set(st["positions"][0]["mood_exits"]) == {"20"} and st["positions"][0]["mood_exits"]["20"]["price"] == 100.05
