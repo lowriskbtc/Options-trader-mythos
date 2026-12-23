@@ -63,3 +63,23 @@ def test_correction_applies_the_first_level_touched(tmp_path, monkeypatch):
     mood = json.loads(open(logs / "perps_mood_exits.jsonl").read())
     assert mood["void"] and mood["mood_edge"] is None
     assert K.correct(st, hl, S(), now) == []          # runs once
+
+
+def test_liquidation_check_is_applied_to_earlier_trades(tmp_path, monkeypatch):
+    monkeypatch.setattr(K, "LOGS", str(tmp_path / "logs"))
+    e = 0.168
+    init = {**pos(1, "INIT", "short", e, e * 1.242, e * 0.516, e * (1 + 1 / 3 - 1 / 6)), "exit": e * 1.1667,
+            "exit_time": (T0 + dt.timedelta(minutes=4)).isoformat(), "reason": "liquidated", "pnl": -510.675 - 10, "pnl_pct": -104,
+            "exit_fee": 0, "corrected": {"exit": 0.2039, "exit_time": (T0 + dt.timedelta(minutes=5)).isoformat(),
+                                         "reason": "setup turned invalid", "pnl": -348.24, "funding_paid": 10.0}}
+    st = {"cash": 8000.0, "positions": [], "closed": [init], "equity": [{"t": (T0 + dt.timedelta(minutes=10)).isoformat(), "equity": 9000.0}],
+          "events": [{"t": init["exit_time"], "text": "Closed INIT short 3x at $0.196: liquidated"}]}
+    hl = HL({"INIT": [(0.167, 0.169), (0.17, 0.199), (0.19, 0.2039), (0.2, 0.2039), (0.2, 0.2039), (0.2, 0.2039)]})
+    rows = K.liq_check(st, hl, S(), T0 + dt.timedelta(hours=1))
+    c = st["closed"][0]
+    assert c["lev"] == 2 and c["label"] == "INIT short 2x" and c["reason"] == "setup turned invalid" and c["exit"] == 0.2039
+    want = -(0.2039 - e) * (1000 / e) - 1000 / 1500 * 0.675 - abs(0.2039 * 1000 / e) * 4.5e-4 - 10 * 2 / 3
+    assert abs(c["pnl"] - want) < 0.02 and c["liq_corrected"]["pnl"] == -520.675
+    assert abs(st["cash"] - (8000 + c["pnl"] + 520.675)) < 0.02 and abs(st["equity"][0]["equity"] - (9000 + c["pnl"] + 520.675)) < 0.02
+    assert "[liquidation check: 2x" in st["events"][-1]["text"] and rows[-1]["kind"] == "summary"
+    assert K.liq_check(st, hl, S(), T0 + dt.timedelta(hours=1)) == []

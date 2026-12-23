@@ -37,3 +37,13 @@ the correction.
 **Also from 2026-12-23: the liquidation check.** New crypto positions lower their leverage until liquidation
 sits at least 1.25 stop distances away (`liq_buffer`). A trade where even 1x can't do that is skipped, and an
 event says so. Trades from before the check can have a liquidation price inside their stop.
+
+## 2026-12-23: the liquidation check applied to earlier trades
+
+So that the record reads as if the check had always existed, `perps/correct.py` (`liq_check`) re-ran each
+earlier crypto trade whose liquidation sat inside 1.25 stop distances, at the leverage the check would have
+used. Only one trade qualified: the INIT short. At 2x its liquidation is far past the stop. Re-walked on
+1-minute candles, it reached neither before its setup turned invalid at 08:25 UTC, so it closes there at
+2x. Size, fees and funding scale with the lower leverage. The trade's values before this step are under
+`liq_corrected`, and `perps_corrections.jsonl` has a `liq_check` row and a summary. Cash and the equity curve
+move by the difference from the exit on.

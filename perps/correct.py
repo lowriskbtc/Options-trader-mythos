@@ -166,11 +166,82 @@ def correct(st, hl, s, now):
     return rows
 
 
+LIQ_CHECK = dt.datetime(2026, 12, 23, 13, 20, 22, tzinfo=dt.timezone.utc)
+LIQ_NOTE = ("Re-run with the liquidation check added 2026-12-23 13:20 UTC: opened at {lev}x instead of {old}x, "
+            "so the stop comes before liquidation.")
+
+
+def liq_check(st, hl, s, now):
+    """Apply the entry liquidation check to closed trades opened before it, as if it had always been there.
+    The leverage is lowered (or the trade dropped) the way perps.paper.enter would have done it, and the
+    trade is re-walked from entry to its exit with the new liquidation price."""
+    done_ids = {c["id"] for c in st.get("liq_corrections", [])}
+    rows = []
+    for c in st["closed"]:
+        if c.get("shadow") or c["id"] in done_ids or dt.datetime.fromisoformat(c["opened"]) >= LIQ_CHECK:
+            continue
+        e, d = c["entry"], 1 if c["side"] == "long" else -1
+        mm = 1 / c["lev"] - abs(c["liq"] - e) / e
+        lev = paper._safe_leverage(c["lev"], mm, abs(c["stop"] - e) / e, s.get("liq_buffer", 1.25))
+        if lev == c["lev"]:
+            continue
+        orig = c.get("corrected") or {}
+        old_exit_time, old_exit, old_reason = orig.get("exit_time") or c["exit_time"], orig.get("exit") or c["exit"], orig.get("reason") or c["reason"]
+        before = {k: c.get(k) for k in ("lev", "size", "liq", "exit", "exit_time", "reason", "pnl", "pnl_pct", "entry_fee", "exit_fee", "funding_paid", "label")}
+        if lev is None:                                   # it would have been skipped
+            st["closed"].remove(c)
+            delta, text = -c["pnl"], f"{c['label']}: would have been skipped by the liquidation check; removed ({-c['pnl']:+.2f})"
+        else:
+            ratio = lev / c["lev"]
+            funding_full = (orig.get("funding_paid") if orig else c["funding_paid"]) * ratio
+            q = {**c, "lev": lev, "size": c["size"] * ratio, "entry_fee": c["entry_fee"] * ratio, "liq": e * (1 - d * (1 / lev - mm))}
+            end = _ms(old_exit_time)
+            hit, iv = first_hit(q, hl, s, end)
+            if hit and hit[1] != "liquidated":
+                price, reason, t, _ = hit
+            else:
+                price, reason, t = old_exit, old_reason, end
+            pnl, fee, funding = _outcome(q, price, reason, min(t, end), s, funding_full, end)
+            delta = pnl - c["pnl"]
+            c.update({"lev": lev, "size": q["size"], "entry_fee": round(q["entry_fee"], 4), "liq": q["liq"], "exit": price,
+                      "exit_time": _iso(min(t, end)), "reason": reason, "pnl": pnl, "pnl_pct": round(pnl / c["margin"] * 100, 1),
+                      "exit_fee": fee, "funding_paid": funding, "label": f"{c['coin']} {c['side']} {lev}x",
+                      "lev_note": f"leverage lowered from {before['lev']}x to {lev}x so the stop comes before liquidation",
+                      "liq_corrected": {**before, "note": LIQ_NOTE.format(lev=lev, old=before["lev"]), "at": now.isoformat()}})
+            text = (f"{before['label']}: was {before['reason']}, {before['pnl']:+.2f}; with the liquidation check "
+                    f"{c['label']}, {reason} at {paper._px(price)}, {pnl:+.2f}")
+        st["cash"] += delta
+        t_from = dt.datetime.fromisoformat(min(before["exit_time"], c["exit_time"]))
+        for p in st.get("equity", []):
+            if dt.datetime.fromisoformat(p["t"]) >= t_from:
+                p["equity"] = round(p["equity"] + delta, 2)
+        for ev in st["events"]:
+            if ev["text"].startswith(f"Closed {before['label']}") or ev["text"].startswith(f"Opened {before['label']}"):
+                ev["text"] += f" [liquidation check: {lev}x, {c['pnl']:+.2f}]" if lev else " [liquidation check: skipped]"
+        rows.append({"kind": "liq_check", "t": now.isoformat(), "id": c["id"], "old": before, "new_lev": lev,
+                     "new_reason": c["reason"] if lev else "skipped", "new_pnl": c["pnl"] if lev else 0.0,
+                     "delta": round(delta, 2), "text": text})
+    if not rows:
+        return []
+    total = round(sum(r["delta"] for r in rows), 2)
+    summary = (f"Applied the new liquidation check to {len(rows)} earlier trade{'s' if len(rows) != 1 else ''}, "
+               f"as if it had always been there: net {'+' if total >= 0 else '−'}${abs(total):,.2f}.")
+    rows.append({"kind": "summary", "t": now.isoformat(), "net_change": total, "text": summary})
+    st.setdefault("liq_corrections", []).extend({"id": r["id"], "t": now.isoformat()} for r in rows if r["kind"] == "liq_check")
+    paper._event(st, now, summary)
+    TL.append(os.path.join(LOGS, "perps_corrections.jsonl"), rows)
+    TL.append(os.path.join(LOGS, "perps_trades.jsonl"),
+              [{**paper.trade_row(c, c, s), "corrected": c.get("corrected"), "liq_corrected": c.get("liq_corrected")}
+               for c in st["closed"] if c["id"] in {r["id"] for r in rows if r.get("new_lev")}])
+    return rows
+
+
 def main():
     s = paper.load_settings()
     st = paper.load_state(s, STATE)
     now = dt.datetime.now(dt.timezone.utc)
-    rows = correct(st, HL(), s, now)
+    hl = HL()
+    rows = correct(st, hl, s, now) + liq_check(st, hl, s, now)
     if not rows:
         print("Nothing to correct.")
         return 0
