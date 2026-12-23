@@ -273,3 +273,31 @@ def test_mood_exit_shadow_logs_but_never_closes(tmp_path):
     st = paper.step(FakeHL([(99.9, 100.1)]), {**results(status="ready", side="short", key="breakdown_short"), "sentiment": {"score": -25}},
                     MK, NOW + dt.timedelta(minutes=15), S(), path2)
     assert set(st["positions"][0]["mood_exits"]) == {"20"} and st["positions"][0]["mood_exits"]["20"]["price"] == 100.05
+
+
+def test_candle_in_progress_at_last_check_is_walked(tmp_path):
+    path, _ = open_one(tmp_path)
+    calls = []
+
+    class HL(FakeHL):
+        def candles(self, coin, interval, start, end):
+            calls.append((interval, start))
+            return super().candles(coin, interval, start, end)
+
+    # the only candle is the one that was forming at the last check; its low goes through the stop
+    st = paper.step(HL([(98.0, 100.2)]), results(status="ready"), MK, NOW + dt.timedelta(minutes=15), S(), path)
+    assert calls[0][0] == "1m" and calls[0][1] == MS - 60_000
+    assert st["closed"] and st["closed"][0]["reason"].startswith("stop")
+
+
+class NoBars:
+    def candles(self, *a):
+        return None
+
+
+def test_mark_past_stop_closes_when_no_candles(tmp_path):
+    path, _ = open_one(tmp_path)
+    mk = {"BTC": {**MK["BTC"], "mark": 98.0, "mid": 98.0, "impact_bid": 97.9}}
+    st = paper.step(NoBars(), results(status="ready"), mk, NOW + dt.timedelta(minutes=15), S(), path)
+    c = st["closed"][0]
+    assert c["reason"].startswith("stop") and c["exit"] == 97.9

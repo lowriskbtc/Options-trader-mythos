@@ -333,15 +333,30 @@ def _walk(p, bars, slip_bps=0.0):
     return None
 
 
+def _past_levels(p, mark, exit_px):
+    """Safety net when no candles came back: the mark is already past the liquidation, stop or target."""
+    d = _dir(p)
+    if (mark - p["liq"]) * d <= 0 and (p["liq"] - p["stop"]) * d >= 0:
+        return p["liq"], "liquidated", None
+    if (mark - p["stop"]) * d <= 0:
+        return min(exit_px, p["stop"]) if d == 1 else max(exit_px, p["stop"]), f"stop {p['stop_atr']:g} ATR hit", None
+    if (mark - p["target"]) * d >= 0:
+        return p["target"], f"target {p['target_atr']:g} ATR reached", None
+    return None
+
+
 def manage(st, s, hl, results, markets, now):
     hits = {(h["coin"], k): h for k, sc in results.get("scans", {}).items() for h in sc.get("hits", [])}
     now_ms = int(now.timestamp() * 1000)
     for p in list(st["positions"]):
         mk = markets.get(p["coin"]) or {}
         last = p.get("checked_ms", p["opened_ms"])
-        bars = hl.candles(p["coin"], "15m", last, now_ms)
+        # 1-minute candles from the one in progress at the last check (or the entry) through now. Dropping that
+        # candle (as 15-minute candles did) skipped most of each quarter hour, so stops, targets and
+        # liquidations touched between runs could go unseen.
+        bars = hl.candles(p["coin"], "1m", last - 60_000, now_ms)
         if bars is not None and len(bars):
-            bars = bars[bars["t"] >= last]          # only candles that opened after the last check (or the entry)
+            bars = bars[bars["t"] >= last - 60_000]
             hit = _walk(p, bars, s.get("exit_slippage_bps", 0))
         else:
             hit = None
@@ -353,6 +368,8 @@ def manage(st, s, hl, results, markets, now):
         st["cash"] -= pay
         p["checked_ms"] = now_ms
         p["mark"], p["mark_time"] = mark, now.isoformat()
+        if not hit:
+            hit = _past_levels(p, mark, exit_px := (mk.get("impact_bid") if p["side"] == "long" else mk.get("impact_ask")) or mark)
         if hit:
             _close(st, s, p, hit[0], now, hit[1], hit[2], s.get("exit_slippage_bps") if hit[1] != "liquidated" else None)
             continue
