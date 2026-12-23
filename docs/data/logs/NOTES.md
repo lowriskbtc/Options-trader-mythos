@@ -8,8 +8,9 @@ Read these before using the logs for analysis or training.
 target or liquidation that was touched. Until 2026-12-23 08:52 UTC it walked 15-minute candles but dropped the
 one in progress at each check, so most of every quarter hour went unseen. A level touched mid-candle could be
 missed: a trade could close later, at a worse price or for another reason, or not at all. The worst case was
-the INIT short of 2026-12-23. It rallied through its liquidation price about five minutes after entry, was
-not seen, and was closed hours later when its setup turned invalid (−$348.24). Liquidated, it is −$529.
+the INIT short of 2026-12-23. Its liquidation price sat inside its stop, and it rallied through it at
+08:20 UTC inside a candle the trader skipped. It was then closed at 08:25 because its setup turned invalid
+(−$348.24). Liquidated, it is −$528.83.
 
 **The fix.** From 2026-12-23 08:52 UTC the trader walks 1-minute candles from the minute of the last check
 (`perps/paper.py`, `manage`). If no candles come back, a mark already past a level closes the position.
