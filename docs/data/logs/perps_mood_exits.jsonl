@@ -2,3 +2,4 @@
 {"kind":"trigger","market":"perps","id":50,"label":"WLD long 3x","t":"2026-12-23T01:15:42.910089+00:00","swing":30,"mood_entry":83,"mood_now":53,"price":0.24505,"pnl_if_closed":-6.97}
 {"kind":"result","market":"perps","t":"2026-12-23T02:30:44.450432+00:00","id":50,"label":"WLD long 3x","swing":20,"trigger_time":"2026-12-23T00:15:38.309707+00:00","pnl_if_closed":30.91,"final_pnl":-40.35,"final_reason":"setup turned invalid","mood_edge":71.26}
 {"kind":"result","market":"perps","t":"2026-12-23T02:30:44.450432+00:00","id":50,"label":"WLD long 3x","swing":30,"trigger_time":"2026-12-23T01:15:42.910089+00:00","pnl_if_closed":-6.97,"final_pnl":-40.35,"final_reason":"setup turned invalid","mood_edge":33.38}
+{"kind":"trigger","market":"perps","id":51,"label":"INIT short 3x","t":"2026-12-23T08:00:46.699803+00:00","swing":20,"mood_entry":30,"mood_now":54,"price":0.189547,"pnl_if_closed":-219.71}
