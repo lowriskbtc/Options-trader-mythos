@@ -28,7 +28,8 @@ DEFAULTS = {
     "enabled": False,
     "starting_cash": 10000,
     "margin_per_trade": 500,       # dollars of margin per position
-    "leverage": 3,                 # capped at each market's max
+    "leverage": 3,                 # capped at each market's max, and lowered when liquidation would come before the stop
+    "liq_buffer": 1.25,            # liquidation must sit at least this many stop distances away, or the trade is skipped
     "max_open_positions": 4,
     "enter_on": ["triggered"],
     "stop_atr": 1.5,               # stop this many 1h ATRs from entry
@@ -395,6 +396,24 @@ def _entry_facts(h, mk, results):
             "vol24_usd": r(mk.get("vol24_usd"), 0), "mood": mood.get("score"), "mood_label": mood.get("label")}
 
 
+def _safe_leverage(top, mm, stop_frac, buffer):
+    """The highest leverage up to `top` whose liquidation sits at least `buffer` stop distances from entry.
+    A position's liquidation is (1/lev - mm) of the price away. None when even 1x is too close."""
+    for lev in range(int(top), 0, -1):
+        if 1 / lev - mm >= buffer * stop_frac:
+            return lev
+    return None
+
+
+def _skip(st, now, coin, side, text):
+    """One event per coin and side a day, so a setup that stays triggered doesn't fill the activity list."""
+    day = now.date().isoformat()
+    seen = st.setdefault("skips", {})
+    if seen.get(f"{coin} {side}") != day:
+        seen[f"{coin} {side}"] = day
+        _event(st, now, "Skipped " + text)
+
+
 def enter(st, s, results, markets, now):
     if not s["enabled"]:
         return
@@ -412,13 +431,19 @@ def enter(st, s, results, markets, now):
             fill = (mk.get("impact_ask") if side == "long" else mk.get("impact_bid")) or mk.get("mid")
             if not fill:
                 continue
-            lev = max(1, min(int(s["leverage"]), int(mk.get("max_leverage") or 1)))
+            a, d = h["metrics"]["atr"], 1 if side == "long" else -1
+            mm = 1 / (2 * int(mk.get("max_leverage") or 1))           # Hyperliquid maintenance margin
+            top = max(1, min(int(s["leverage"]), int(mk.get("max_leverage") or 1)))
+            lev = _safe_leverage(top, mm, s["stop_atr"] * a / fill, s.get("liq_buffer", 1.25))
+            if not lev:
+                _skip(st, now, coin, side, f"{coin} {side}: its {s['stop_atr']:g} ATR stop is {s['stop_atr'] * a / fill * 100:.1f}% away, "
+                                           f"past where even 1x would be liquidated")
+                held.add(coin)
+                continue
             margin = float(s["margin_per_trade"])
             fee = margin * lev * s["taker_fee_bps"] / 10_000
             if margin + fee > st["cash"]:
                 continue
-            a, d = h["metrics"]["atr"], 1 if side == "long" else -1
-            mm = 1 / (2 * int(mk.get("max_leverage") or lev))           # Hyperliquid maintenance margin
             p = {"id": st["next_id"], "coin": coin, "setup": key, "side": side, "lev": lev,
                  "entry": fill, "size": margin * lev / fill, "margin": margin, "entry_fee": round(fee, 4),
                  "stop": fill - d * s["stop_atr"] * a, "target": fill + d * s["target_atr"] * a,
@@ -426,6 +451,8 @@ def enter(st, s, results, markets, now):
                  "atr": a, "opened": now.isoformat(), "opened_ms": int(now.timestamp() * 1000),
                  "funding_paid": 0.0, "mark": fill, "why": h.get("insight"),
                  "label": f"{coin} {side} {lev}x", "at_entry": _entry_facts(h, mk, results)}
+            if lev < top:
+                p["lev_note"] = f"leverage lowered from {top}x to {lev}x so the stop comes before liquidation"
             st["next_id"] += 1
             st["cash"] -= margin + fee
             st["positions"].append(p)

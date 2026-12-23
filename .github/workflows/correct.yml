@@ -1,0 +1,34 @@
+name: correct
+
+# One-off: corrects the crypto paper account for the skipped-candle bug fixed 2026-12-23
+# (see perps/correct.py and docs/data/logs/NOTES.md). It runs once; trades already corrected are skipped.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: perps            # never at the same time as a crypto run
+  cancel-in-progress: false
+
+jobs:
+  correct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m perps.correct
+      - name: Publish
+        run: |
+          git config user.name "scanner-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/perps_paper.json docs/data/logs
+          git diff --cached --quiet && exit 0
+          git commit -m "perps correction $(date -u +'%Y-%m-%d %H:%M UTC')"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done

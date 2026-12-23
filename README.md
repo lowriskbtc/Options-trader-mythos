@@ -144,6 +144,14 @@ Claude reviews every open paper position and decides **hold** (let the stop, tar
 
 The crypto paper trader looks for stops, targets and liquidations touched between runs. Until 2026-12-23 it walked 15-minute candles but dropped the one in progress at each check, so most of every quarter hour went unseen. It now walks 1-minute candles from the minute of the last check. If no candles come back, it falls back to the current mark: a mark already past a level closes the position. Trades before the fix can be re-checked against 5-minute candles with the `rewalk` workflow (`perps/rewalk.py`), which writes `docs/data/logs/perps_rewalk.json` and changes nothing.
 
+### Liquidation check (crypto)
+
+A trade's stop must come before its liquidation. Each new position uses the highest leverage, up to the setting and the market's maximum, at which liquidation sits at least `liq_buffer` (1.25) stop distances from entry. A very volatile coin can get 2x or 1x, and the label says so (for example `INIT short 2x`). If even 1x can't do that, the trade is skipped with an event. This came after the INIT short of 2026-12-23, whose 1.5 ATR stop sat beyond its 3x liquidation.
+
+### Correction of 2026-12-23
+
+The crypto paper account was corrected for the skipped-candle bug. Trades closed before the fix were re-walked against 1- and 5-minute candles and given the first level touched (`perps/correct.py`, the `correct` workflow). **`docs/data/logs/NOTES.md` says what changed and how to read the logs since.**
+
 ### Shadow mood exits (crypto, test only)
 
 Checks whether getting out when the market turns would beat the normal stop and target rules. It never closes anything. On every run, for each open crypto position, it measures how far the market mood (−100 to +100) has moved against the position since entry: a fall for a long, a rise for a short. The first time that reaches 20, 30 and then 45 points, `docs/data/logs/perps_mood_exits.jsonl` gets a `trigger` row with what a market exit right then would have made after fees and funding (`pnl_if_closed`). When the real trade closes, a `result` row puts it beside the real outcome: `mood_edge` = `pnl_if_closed` − `final_pnl`. A positive edge means the mood exit would have done better. The swings are set in `mood_exit_shadow` in `perps/paper.py`, and each trade row in `perps_trades.jsonl` carries its `mood_exits`.

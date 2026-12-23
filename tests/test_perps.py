@@ -128,8 +128,8 @@ def test_short_receives_positive_funding_and_time_exit(tmp_path):
 
 def test_liquidation_before_stop_when_leverage_is_high(tmp_path):
     path = str(tmp_path / "p.json")
-    paper.step(FakeHL([]), results(), {"BTC": {**MK["BTC"], "max_leverage": 20}}, NOW, S(leverage=20, stop_atr=10), path)
-    st = paper.step(FakeHL([(94.0, 100.1)]), results(status="ready"), MK, NOW + dt.timedelta(minutes=20), S(leverage=20, stop_atr=10), path)
+    paper.step(FakeHL([]), results(), {"BTC": {**MK["BTC"], "max_leverage": 20}}, NOW, S(leverage=20, stop_atr=10, liq_buffer=0), path)
+    st = paper.step(FakeHL([(94.0, 100.1)]), results(status="ready"), MK, NOW + dt.timedelta(minutes=20), S(leverage=20, stop_atr=10, liq_buffer=0), path)
     c = st["closed"][0]
     assert c["reason"] == "liquidated" and c["pnl"] <= -500
 
@@ -301,3 +301,29 @@ def test_mark_past_stop_closes_when_no_candles(tmp_path):
     st = paper.step(NoBars(), results(status="ready"), mk, NOW + dt.timedelta(minutes=15), S(), path)
     c = st["closed"][0]
     assert c["reason"].startswith("stop") and c["exit"] == 97.9
+
+
+def test_leverage_is_lowered_so_the_stop_comes_before_liquidation(tmp_path):
+    # INIT-like: max 3x, a 1.5 ATR stop 24% away. 3x liquidates 16.7% away, 2x 33% away
+    mk = {"BTC": {**MK["BTC"], "max_leverage": 3}}
+    hit = {"scans": {"breakdown_short": {"label": "Breakdown", "side": "short", "hits": [{"coin": "BTC", "status": "triggered", "metrics": m(atr=16.0)}]}}}
+    st = paper.step(FakeHL([]), hit, mk, NOW, S(), str(tmp_path / "p.json"))
+    p = st["positions"][0]
+    assert p["lev"] == 2 and p["label"] == "BTC short 2x" and "lowered from 3x" in p["lev_note"]
+    assert (p["liq"] - p["entry"]) >= 1.25 * (p["stop"] - p["entry"])
+
+
+def test_trade_is_skipped_when_even_1x_liquidates_first(tmp_path):
+    mk = {"BTC": {**MK["BTC"], "max_leverage": 3}}
+    hit = {"scans": {"breakout_long": {"label": "Breakout", "side": "long", "hits": [{"coin": "BTC", "status": "triggered", "metrics": m(atr=45.0)}]}}}
+    path = str(tmp_path / "p.json")
+    st = paper.step(FakeHL([]), hit, mk, NOW, S(), path)
+    assert not st["positions"] and st["events"][0]["text"].startswith("Skipped BTC long")
+    st = paper.step(FakeHL([]), hit, mk, NOW + dt.timedelta(minutes=15), S(), path)
+    assert sum(e["text"].startswith("Skipped") for e in st["events"]) == 1     # once a day
+
+
+def test_safe_leverage():
+    assert paper._safe_leverage(3, 1 / 80, 0.02, 1.25) == 3
+    assert paper._safe_leverage(3, 1 / 6, 0.242, 1.25) == 2
+    assert paper._safe_leverage(3, 1 / 6, 0.7, 1.25) is None
