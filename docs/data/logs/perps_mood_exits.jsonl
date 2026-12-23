@@ -6,3 +6,4 @@
 {"kind":"result","market":"perps","t":"2026-12-23T08:25:47.905912+00:00","id":51,"label":"INIT short 3x","swing":20,"trigger_time":"2026-12-23T08:00:46.699803+00:00","pnl_if_closed":-219.71,"final_pnl":-348.24,"final_reason":"setup turned invalid","mood_edge":128.53}
 {"kind":"trigger","market":"perps","id":55,"label":"HBAR long 3x","t":"2026-12-23T11:15:38.325122+00:00","swing":20,"mood_entry":51,"mood_now":28,"price":0.045132,"pnl_if_closed":-16.82}
 {"kind":"trigger","market":"perps","id":56,"label":"SUI long 3x","t":"2026-12-23T11:15:38.325122+00:00","swing":20,"mood_entry":54,"mood_now":28,"price":0.56516,"pnl_if_closed":-10.74}
+{"kind":"result","market":"perps","t":"2026-12-23T11:30:41.637408+00:00","id":55,"label":"HBAR long 3x","swing":20,"trigger_time":"2026-12-23T11:15:38.325122+00:00","pnl_if_closed":-16.82,"final_pnl":-20.12,"final_reason":"setup turned invalid","mood_edge":3.3}
