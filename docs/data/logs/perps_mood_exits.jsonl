@@ -10,3 +10,4 @@
 {"kind":"result","market":"perps","t":"2026-12-23T13:20:53.990821+00:00","id":51,"label":"INIT short 3x","swing":20,"trigger_time":"2026-12-23T08:00:46.699803+00:00","pnl_if_closed":-219.71,"final_pnl":-528.83,"final_reason":"liquidated","corrected":true,"void":false,"mood_edge":309.12}
 {"kind":"result","market":"perps","t":"2026-12-23T13:45:39.499974+00:00","id":56,"label":"SUI long 3x","swing":20,"trigger_time":"2026-12-23T11:15:38.325122+00:00","pnl_if_closed":-10.74,"final_pnl":-31.26,"final_reason":"stop 1.5 ATR hit","mood_edge":20.52}
 {"kind":"trigger","market":"perps","id":58,"label":"FARTCOIN long 3x","t":"2026-12-23T13:45:39.499974+00:00","swing":20,"mood_entry":48,"mood_now":24,"price":0.06493,"pnl_if_closed":-3.22}
+{"kind":"trigger","market":"perps","id":58,"label":"FARTCOIN long 3x","t":"2026-12-23T14:15:47.910030+00:00","swing":30,"mood_entry":48,"mood_now":16,"price":0.06437,"pnl_if_closed":-16.14}
