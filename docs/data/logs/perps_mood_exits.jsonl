@@ -26,3 +26,4 @@
 {"kind":"trigger","market":"perps","id":70,"label":"WLD long 3x","t":"2026-12-24T19:15:38.751547+00:00","swing":20,"mood_entry":83,"mood_now":63,"price":0.25825,"pnl_if_closed":-34.47}
 {"kind":"trigger","market":"perps","id":70,"label":"WLD long 3x","t":"2026-12-24T20:00:46.437466+00:00","swing":30,"mood_entry":83,"mood_now":53,"price":0.25801,"pnl_if_closed":-35.84}
 {"kind":"trigger","market":"perps","id":71,"label":"kPEPE short 3x","t":"2026-12-24T22:00:43.231215+00:00","swing":20,"mood_entry":53,"mood_now":74,"price":0.003865,"pnl_if_closed":-3.41}
+{"kind":"result","market":"perps","t":"2026-12-24T22:30:41.831151+00:00","id":71,"label":"kPEPE short 3x","swing":20,"trigger_time":"2026-12-24T22:00:43.231215+00:00","pnl_if_closed":-3.41,"final_pnl":-24.39,"final_reason":"stop 1.5 ATR hit","mood_edge":20.98}
