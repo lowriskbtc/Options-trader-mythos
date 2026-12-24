@@ -25,3 +25,4 @@
 {"kind":"result","market":"perps","t":"2026-12-24T15:15:34.329244+00:00","id":66,"label":"ONDO long 3x","swing":20,"trigger_time":"2026-12-23T22:00:49.902522+00:00","pnl_if_closed":23.7,"final_pnl":98.23,"final_reason":"target 3 ATR reached","mood_edge":-74.53}
 {"kind":"trigger","market":"perps","id":70,"label":"WLD long 3x","t":"2026-12-24T19:15:38.751547+00:00","swing":20,"mood_entry":83,"mood_now":63,"price":0.25825,"pnl_if_closed":-34.47}
 {"kind":"trigger","market":"perps","id":70,"label":"WLD long 3x","t":"2026-12-24T20:00:46.437466+00:00","swing":30,"mood_entry":83,"mood_now":53,"price":0.25801,"pnl_if_closed":-35.84}
+{"kind":"trigger","market":"perps","id":71,"label":"kPEPE short 3x","t":"2026-12-24T22:00:43.231215+00:00","swing":20,"mood_entry":53,"mood_now":74,"price":0.003865,"pnl_if_closed":-3.41}
