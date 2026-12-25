@@ -27,3 +27,6 @@
 {"kind":"trigger","market":"perps","id":70,"label":"WLD long 3x","t":"2026-12-24T20:00:46.437466+00:00","swing":30,"mood_entry":83,"mood_now":53,"price":0.25801,"pnl_if_closed":-35.84}
 {"kind":"trigger","market":"perps","id":71,"label":"kPEPE short 3x","t":"2026-12-24T22:00:43.231215+00:00","swing":20,"mood_entry":53,"mood_now":74,"price":0.003865,"pnl_if_closed":-3.41}
 {"kind":"result","market":"perps","t":"2026-12-24T22:30:41.831151+00:00","id":71,"label":"kPEPE short 3x","swing":20,"trigger_time":"2026-12-24T22:00:43.231215+00:00","pnl_if_closed":-3.41,"final_pnl":-24.39,"final_reason":"stop 1.5 ATR hit","mood_edge":20.98}
+{"kind":"result","market":"perps","t":"2026-12-25T13:15:41.471836+00:00","id":70,"label":"WLD long 3x","swing":20,"trigger_time":"2026-12-24T19:15:38.751547+00:00","pnl_if_closed":-34.47,"final_pnl":-49.85,"final_reason":"stop 1.5 ATR hit","mood_edge":15.38}
+{"kind":"result","market":"perps","t":"2026-12-25T13:15:41.471836+00:00","id":70,"label":"WLD long 3x","swing":30,"trigger_time":"2026-12-24T20:00:46.437466+00:00","pnl_if_closed":-35.84,"final_pnl":-49.85,"final_reason":"stop 1.5 ATR hit","mood_edge":14.01}
+{"kind":"trigger","market":"perps","id":73,"label":"INIT long 3x","t":"2026-12-25T13:15:41.471836+00:00","swing":20,"mood_entry":76,"mood_now":51,"price":0.241102,"pnl_if_closed":159.98}
