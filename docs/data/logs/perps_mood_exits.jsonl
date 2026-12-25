@@ -32,3 +32,4 @@
 {"kind":"trigger","market":"perps","id":73,"label":"INIT long 3x","t":"2026-12-25T13:15:41.471836+00:00","swing":20,"mood_entry":76,"mood_now":51,"price":0.241102,"pnl_if_closed":159.98}
 {"kind":"trigger","market":"perps","id":73,"label":"INIT long 3x","t":"2026-12-25T14:45:55.341927+00:00","swing":30,"mood_entry":76,"mood_now":24,"price":0.244959,"pnl_if_closed":188.79}
 {"kind":"trigger","market":"perps","id":73,"label":"INIT long 3x","t":"2026-12-25T14:45:55.341927+00:00","swing":45,"mood_entry":76,"mood_now":24,"price":0.244959,"pnl_if_closed":188.79}
+{"kind":"trigger","market":"perps","id":64,"label":"LTC long 3x","t":"2026-12-25T15:00:51.961610+00:00","swing":20,"mood_entry":28,"mood_now":6,"price":42.2396,"pnl_if_closed":-0.2}
