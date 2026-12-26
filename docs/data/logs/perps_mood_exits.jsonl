@@ -50,3 +50,5 @@
 {"kind":"trigger","market":"perps","id":83,"label":"HYPE short 3x","t":"2026-12-26T11:15:38.030325+00:00","swing":20,"mood_entry":-41,"mood_now":-12,"price":69.419,"pnl_if_closed":-9.81}
 {"kind":"trigger","market":"perps","id":84,"label":"STRK short 3x","t":"2026-12-26T11:15:38.030325+00:00","swing":20,"mood_entry":-48,"mood_now":-12,"price":0.06061,"pnl_if_closed":7.13}
 {"kind":"trigger","market":"perps","id":84,"label":"STRK short 3x","t":"2026-12-26T11:15:38.030325+00:00","swing":30,"mood_entry":-48,"mood_now":-12,"price":0.06061,"pnl_if_closed":7.13}
+{"kind":"result","market":"perps","t":"2026-12-26T13:15:39.142324+00:00","id":83,"label":"HYPE short 3x","swing":20,"trigger_time":"2026-12-26T11:15:38.030325+00:00","pnl_if_closed":-9.81,"final_pnl":-14.68,"final_reason":"setup turned invalid","mood_edge":4.87}
+{"kind":"trigger","market":"perps","id":84,"label":"STRK short 3x","t":"2026-12-26T13:15:39.142324+00:00","swing":45,"mood_entry":-48,"mood_now":17,"price":0.05979,"pnl_if_closed":27.3}
