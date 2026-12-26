@@ -59,3 +59,6 @@
 {"kind":"result","market":"perps","t":"2026-12-26T17:45:41.936112+00:00","id":85,"label":"ZEC long 3x","swing":20,"trigger_time":"2026-12-26T13:30:43.193325+00:00","pnl_if_closed":-7.67,"final_pnl":-23.43,"final_reason":"setup turned invalid","mood_edge":15.76}
 {"kind":"result","market":"perps","t":"2026-12-26T17:45:41.936112+00:00","id":85,"label":"ZEC long 3x","swing":30,"trigger_time":"2026-12-26T13:30:43.193325+00:00","pnl_if_closed":-7.67,"final_pnl":-23.43,"final_reason":"setup turned invalid","mood_edge":15.76}
 {"kind":"result","market":"perps","t":"2026-12-26T17:45:41.936112+00:00","id":85,"label":"ZEC long 3x","swing":45,"trigger_time":"2026-12-26T13:30:43.193325+00:00","pnl_if_closed":-7.67,"final_pnl":-23.43,"final_reason":"setup turned invalid","mood_edge":15.76}
+{"kind":"trigger","market":"perps","id":79,"label":"ENA short 3x","t":"2026-12-26T18:15:38.165215+00:00","swing":30,"mood_entry":0,"mood_now":33,"price":0.129,"pnl_if_closed":0.56}
+{"kind":"trigger","market":"perps","id":86,"label":"XRP short 3x","t":"2026-12-26T18:15:38.165215+00:00","swing":20,"mood_entry":-7,"mood_now":33,"price":0.805176,"pnl_if_closed":-1.55}
+{"kind":"trigger","market":"perps","id":86,"label":"XRP short 3x","t":"2026-12-26T18:15:38.165215+00:00","swing":30,"mood_entry":-7,"mood_now":33,"price":0.805176,"pnl_if_closed":-1.55}
