@@ -55,3 +55,4 @@
 {"kind":"trigger","market":"perps","id":85,"label":"ZEC long 3x","t":"2026-12-26T13:30:43.193325+00:00","swing":20,"mood_entry":17,"mood_now":-33,"price":810.72,"pnl_if_closed":-7.67}
 {"kind":"trigger","market":"perps","id":85,"label":"ZEC long 3x","t":"2026-12-26T13:30:43.193325+00:00","swing":30,"mood_entry":17,"mood_now":-33,"price":810.72,"pnl_if_closed":-7.67}
 {"kind":"trigger","market":"perps","id":85,"label":"ZEC long 3x","t":"2026-12-26T13:30:43.193325+00:00","swing":45,"mood_entry":17,"mood_now":-33,"price":810.72,"pnl_if_closed":-7.67}
+{"kind":"trigger","market":"perps","id":79,"label":"ENA short 3x","t":"2026-12-26T14:00:56.609693+00:00","swing":20,"mood_entry":0,"mood_now":20,"price":0.128515,"pnl_if_closed":6.11}
