@@ -71,3 +71,4 @@
 {"kind":"result","market":"perps","t":"2026-12-27T03:30:43.085473+00:00","id":84,"label":"STRK short 3x","swing":45,"trigger_time":"2026-12-26T13:15:39.142324+00:00","pnl_if_closed":27.3,"final_pnl":-22.59,"final_reason":"setup turned invalid","mood_edge":49.89}
 {"kind":"trigger","market":"perps","id":89,"label":"LIT long 3x","t":"2026-12-27T04:30:39.504465+00:00","swing":20,"mood_entry":-10,"mood_now":-31,"price":2.6277,"pnl_if_closed":-0.41}
 {"kind":"trigger","market":"perps","id":89,"label":"LIT long 3x","t":"2026-12-27T05:00:46.135631+00:00","swing":30,"mood_entry":-10,"mood_now":-42,"price":2.627886,"pnl_if_closed":-0.32}
+{"kind":"trigger","market":"perps","id":88,"label":"DOGE short 3x","t":"2026-12-27T06:45:31.431284+00:00","swing":45,"mood_entry":-52,"mood_now":-7,"price":0.048598,"pnl_if_closed":-3.92}
