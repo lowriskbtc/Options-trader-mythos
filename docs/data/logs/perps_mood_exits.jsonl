@@ -78,3 +78,6 @@
 {"kind":"trigger","market":"perps","id":86,"label":"XRP short 3x","t":"2026-12-27T08:30:44.342655+00:00","swing":45,"mood_entry":-7,"mood_now":39,"price":0.807637,"pnl_if_closed":-6.13}
 {"kind":"trigger","market":"perps","id":91,"label":"CHIP long 3x","t":"2026-12-27T13:45:36.600841+00:00","swing":20,"mood_entry":44,"mood_now":4,"price":0.019843,"pnl_if_closed":-5.67}
 {"kind":"trigger","market":"perps","id":91,"label":"CHIP long 3x","t":"2026-12-27T13:45:36.600841+00:00","swing":30,"mood_entry":44,"mood_now":4,"price":0.019843,"pnl_if_closed":-5.67}
+{"kind":"result","market":"perps","t":"2026-12-27T19:30:37.054465+00:00","id":86,"label":"XRP short 3x","swing":20,"trigger_time":"2026-12-26T18:15:38.165215+00:00","pnl_if_closed":-1.55,"final_pnl":-4.77,"final_reason":"setup turned invalid","mood_edge":3.22}
+{"kind":"result","market":"perps","t":"2026-12-27T19:30:37.054465+00:00","id":86,"label":"XRP short 3x","swing":30,"trigger_time":"2026-12-26T18:15:38.165215+00:00","pnl_if_closed":-1.55,"final_pnl":-4.77,"final_reason":"setup turned invalid","mood_edge":3.22}
+{"kind":"result","market":"perps","t":"2026-12-27T19:30:37.054465+00:00","id":86,"label":"XRP short 3x","swing":45,"trigger_time":"2026-12-27T08:30:44.342655+00:00","pnl_if_closed":-6.13,"final_pnl":-4.77,"final_reason":"setup turned invalid","mood_edge":-1.36}
