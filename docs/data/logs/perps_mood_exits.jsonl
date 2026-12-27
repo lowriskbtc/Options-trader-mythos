@@ -86,3 +86,4 @@
 {"kind":"result","market":"perps","t":"2026-12-27T22:45:52.059687+00:00","id":91,"label":"CHIP long 3x","swing":20,"trigger_time":"2026-12-27T13:45:36.600841+00:00","pnl_if_closed":-5.67,"final_pnl":-34.73,"final_reason":"stop 1.5 ATR hit","mood_edge":29.06}
 {"kind":"result","market":"perps","t":"2026-12-27T22:45:52.059687+00:00","id":91,"label":"CHIP long 3x","swing":30,"trigger_time":"2026-12-27T13:45:36.600841+00:00","pnl_if_closed":-5.67,"final_pnl":-34.73,"final_reason":"stop 1.5 ATR hit","mood_edge":29.06}
 {"kind":"result","market":"perps","t":"2026-12-27T22:45:52.059687+00:00","id":91,"label":"CHIP long 3x","swing":45,"trigger_time":"2026-12-27T22:30:39.599486+00:00","pnl_if_closed":-32.89,"final_pnl":-34.73,"final_reason":"stop 1.5 ATR hit","mood_edge":1.84}
+{"kind":"trigger","market":"perps","id":96,"label":"kBONK short 3x","t":"2026-12-27T23:00:50.750032+00:00","swing":20,"mood_entry":-34,"mood_now":-10,"price":0.001907,"pnl_if_closed":-10.87}
