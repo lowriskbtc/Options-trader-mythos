@@ -160,3 +160,25 @@ def test_paper_summary_day_pl():
     s = TL.paper_summary(st, 10180.0, dt.datetime(2026, 12, 21, 11, 0, tzinfo=ET))
     assert s["pl"] == 180.0 and s["day_pl"] == 80.0 and s["open"] == 1 and s["on"]
     assert TL.paper_summary({"starting_cash": 10000.0, "equity": []}, 10010.0, dt.datetime(2026, 12, 21, 11, 0, tzinfo=ET))["day_pl"] == 10.0
+
+
+def test_zero_bid_and_ask_keeps_the_last_real_quote(tmp_path):
+    path = tmp_path / "p.json"
+    run(FakeChain({100: (2.00, 2.10)}), results(), "open", NOW, settings(), path)
+    early = dt.datetime(2026, 12, 16, 8, 34, tzinfo=ET)          # before the open: Yahoo sends 0 / 0
+    st = run(FakeChain({100: (0.0, 0.0)}), results(status="ready"), "premarket", early, settings(), path)
+    p = st["positions"][0]
+    assert (p["bid"], p["ask"]) == (2.00, 2.10) and p["mark"] > 0 and p["quote_missing_at"]
+    facts = paper._checkin_facts(st, results(status="ready"), settings(), early)
+    f = next(iter(facts.values()))
+    assert f["exit_now"] == 2.00 and f["quote_note"] and f["market_open_now"] is False
+    st = run(FakeChain({100: (2.20, 2.30)}), results(status="ready"), "monitor", early.replace(hour=10), settings(), path)
+    assert st["positions"][0]["bid"] == 2.20 and "quote_missing_at" not in st["positions"][0]
+
+
+def test_no_exits_after_an_early_close(tmp_path):
+    path = tmp_path / "p.json"
+    run(FakeChain({100: (2.00, 2.10)}), results(), "open", NOW, settings(), path)
+    eve = dt.datetime(2026, 12, 18, 11, 0, tzinfo=ET).replace(day=24, hour=13, minute=30)   # 1 PM close on Dec 24
+    st = run(FakeChain({100: (3.50, 3.60)}), results(status="ready"), "monitor", eve, settings(), path)
+    assert st["positions"] and not st["closed"]                     # a stale quote past the target doesn't sell

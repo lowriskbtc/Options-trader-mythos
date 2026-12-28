@@ -154,8 +154,8 @@ def _close(state, p, price, now, reason):
 
 
 def _market_open(now):
-    t = now.time()
-    return now.weekday() < 5 and dt.time(9, 35) <= t < dt.time(16, 0)
+    from .calendar import market_open
+    return market_open(now)            # now is Eastern time
 
 
 def _checkin_facts(state, results, settings, now):
@@ -172,6 +172,8 @@ def _checkin_facts(state, results, settings, now):
         out[str(p["id"])] = {
             "id": str(p["id"]), "position": f"{p['qty']} x {p['label']}", "setup": p["scan"], "direction": p["type"],
             "entry_price": entry, "bid": bid, "ask": p.get("ask"), "exit_now": bid,
+            "quote_time": p.get("mark_time"), "market_open_now": _market_open(now),
+            "quote_note": "no fresh quote: these are the last real bid and ask" if p.get("quote_missing_at") else None,
             "pnl_pct_if_closed_now": pct(bid), "best_pct_so_far": pct(p.get("peak")), "worst_pct_so_far": pct(p.get("trough")),
             "days_held": round((now - dt.datetime.fromisoformat(p["entry_time"])).total_seconds() / 86400, 2),
             "days_to_expiry": (dt.date.fromisoformat(p["expiry"]) - now.date()).days,
@@ -262,7 +264,12 @@ def manage(state, settings, provider, results, mode, now, underlying):
         q = _quote(chains[key][p["type"]], p["symbol"])
         if und is not None:
             p["underlying_last"] = round(und, 2)
+        if q and not q["bid"] and not q["ask"]:
+            # Yahoo sends a 0 bid and a 0 ask when it has no quote (often before the open): keep the last real one
+            p["quote_missing_at"] = now.isoformat()
+            q = None
         if q:
+            p.pop("quote_missing_at", None)
             live = q["bid"] > 0 and q["ask"] > 0
             p["bid"], p["ask"] = q["bid"], q["ask"]
             p["mark"] = round((q["bid"] + q["ask"]) / 2, 3) if live else (q["last"] or p.get("mark", p["entry_price"]))

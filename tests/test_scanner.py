@@ -193,3 +193,17 @@ def test_quotes_refresh_only_in_market_hours():
     assert not market_open(dt.datetime(2026, 12, 18, 8, 26, tzinfo=ET))
     assert market_open(dt.datetime(2026, 12, 18, 10, 0, tzinfo=ET))
     assert not market_open(dt.datetime(2026, 12, 19, 10, 0, tzinfo=ET))      # Saturday
+
+
+def test_calendar_holidays_and_early_close():
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    from scanner import calendar as K
+    et = ZoneInfo("America/New_York")
+    at = lambda s: dt.datetime.fromisoformat(s).replace(tzinfo=et)
+    assert not K.market_open(at("2026-12-25T11:00")) and K.market_open(at("2026-12-28T11:00"))
+    assert K.market_open(at("2026-12-24T12:30")) and not K.market_open(at("2026-12-24T13:30"))
+    assert not K.market_open(at("2026-12-28T09:30")) and not K.market_open(at("2026-12-26T11:00"))
+    assert K.next_trading_day(dt.date(2026, 12, 24)) == dt.date(2026, 12, 28)
+    from scanner.watch import resolve_mode
+    assert resolve_mode(at("2026-12-25T10:00")) is None

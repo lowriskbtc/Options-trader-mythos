@@ -2,6 +2,22 @@
 
 Read these before using the logs for analysis or training.
 
+## 2026-12-28: stock options, missing quotes and holidays
+
+**Missing quotes.** When Yahoo has no quote for an option, often before the open, it sends a 0 bid and a 0
+ask. The paper trader stored those as the position's bid and ask, so the dashboard and Claude's 8:34 AM
+check-in on 2026-12-28 saw $0 for the RTX call. Claude held, and nothing was sold, because exits only use
+live quotes during market hours. From 2026-12-28 a 0 bid with a 0 ask keeps the last real quote and marks
+the position `quote_missing_at`. Claude's facts now carry `quote_time`, `market_open_now` and a
+`quote_note` when the quote isn't fresh. Rows in `options_checkins.jsonl` from before this with
+`"bid": 0.0, "ask": 0.0` are missing quotes, not prices.
+
+**Holidays.** The stock side treated every weekday as a trading day. On 2026-12-25 (Christmas) it worked from
+Dec 24's last quotes: no trade happened, but the weekend log recorded RTX's hold as starting Dec 25.
+`options_weekend.jsonl` has a `correction` row (from Dec 24, 4 days), and the position's `weekend_holds` was
+fixed the same way. `scanner/calendar.py` now holds the NYSE holidays and 1 PM early closes for 2026 and 2027.
+Scheduled scans, paper exits and the "market open" checks all use it.
+
 ## 2026-12-23: crypto paper exits corrected (skipped-candle bug)
 
 **What was wrong.** Between runs, the crypto paper trader checks the candles since its last check for a stop,

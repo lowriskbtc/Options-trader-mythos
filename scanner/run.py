@@ -209,9 +209,9 @@ def run(provider, symbols, mode, now=None, prev=None):
 
 
 def market_open(now):
-    """Regular session, with 5 minutes for option quotes to settle after the open."""
-    t = now.astimezone(ET).time()
-    return now.astimezone(ET).weekday() < 5 and dt.time(9, 35) <= t < dt.time(16, 0)
+    """Regular session, with 5 minutes for option quotes to settle after the open. NYSE holidays are closed."""
+    from .calendar import market_open as is_open
+    return is_open(now.astimezone(ET))
 
 
 def refresh_contracts(provider, h, side, today):

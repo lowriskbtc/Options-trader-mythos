@@ -13,8 +13,9 @@ def _hhmm(s):
 
 def resolve_mode(now: dt.datetime) -> str | None:
     """Pick close / premarket / open from Eastern time. None = outside every window."""
-    if now.weekday() >= 5:
-        return None
+    from .calendar import trading_day
+    if not trading_day(now.date()):
+        return None             # weekends and NYSE holidays
     t = now.time()
     for mode, (a, b) in C.MODE_WINDOWS.items():
         if _hhmm(a) <= t < _hhmm(b) or (b == "23:59" and t >= _hhmm(a)):
@@ -23,10 +24,9 @@ def resolve_mode(now: dt.datetime) -> str | None:
 
 
 def next_weekday(d: dt.date) -> dt.date:
-    d += dt.timedelta(days=1)
-    while d.weekday() >= 5:
-        d += dt.timedelta(days=1)
-    return d
+    """The next trading day (weekends and NYSE holidays skipped)."""
+    from .calendar import next_trading_day
+    return next_trading_day(d)
 
 
 def status(scan: str, m: dict, price: float) -> tuple[str, str]:
