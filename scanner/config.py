@@ -32,6 +32,46 @@ UNIVERSE = [
     "MRNA", "HIMS",
     # Telecom / media
     "T", "VZ", "TMUS", "CMCSA",
+    # --- Added 2026-12-28 (about 400 names in all). Same rules; the price and volume filters below still apply.
+    # More ETFs
+    "XOP", "XME", "XHB", "ITB", "IYR", "VNQ", "XLRE", "IGV", "TAN", "LIT", "URA", "JETS", "EWZ", "EWJ",
+    "INDA", "MCHI", "ASHR", "KBE", "IEF", "LQD", "JNK", "ETHA", "TQQQ", "SQQQ", "SOXL", "UVXY",
+    # Semis / hardware
+    "ADI", "MCHP", "NXPI", "MPWR", "WDC", "STX", "HPQ", "HPE", "QRVO", "SWKS", "TER", "ENTG", "APH",
+    "GLW", "KEYS", "COHR", "LITE", "CIEN", "NTAP", "PSTG", "ALAB", "CRDO", "GFS", "FSLR", "ENPH",
+    # Software / internet
+    "SNPS", "CDNS", "ADSK", "TEAM", "HUBS", "MDB", "OKTA", "TWLO", "DOCU", "ZM", "U", "AI", "GTLB",
+    "ESTC", "FTNT", "CHKP", "AKAM", "ACN", "FI", "FIS", "GPN", "MELI", "SE", "NU", "GRAB", "CPNG",
+    "TOST", "BILL", "RDDT", "DUOL", "CHWY", "W", "EBAY", "CART", "SNAP", "EA", "TTWO", "CRWV", "NBIS",
+    # Crypto miners and companies
+    "CLSK", "CIFR", "IREN", "WULF", "HUT", "CORZ", "BTDR", "GLXY", "CRCL",
+    # China ADRs
+    "NIO", "XPEV", "LI", "BILI", "TME", "NTES", "BEKE", "FUTU", "TCOM", "YUMC", "ZTO",
+    # Financials
+    "USB", "PNC", "TFC", "COF", "ALLY", "KKR", "BX", "APO", "ARES", "ICE", "CME", "SPGI", "MCO",
+    "MET", "PRU", "AIG", "CB", "PGR", "TRV", "MMC", "BK", "STT", "NDAQ", "IBKR", "BRK-B",
+    # Consumer
+    "BKNG", "MAR", "HLT", "RCL", "NCLH", "LVS", "WYNN", "MGM", "CZR", "YUM", "DPZ", "DRI", "CAVA",
+    "WING", "TJX", "ROST", "DG", "DLTR", "BBY", "ULTA", "EL", "PG", "CL", "KMB", "MDLZ", "HSY",
+    "GIS", "KHC", "MO", "PM", "STZ", "KDP", "MNST", "CELH", "ELF", "DECK", "CROX", "ONON", "TPR",
+    "ANF", "ORLY", "AZO", "TSCO", "KR", "SYY", "ADM", "TSN", "LCID", "TM", "STLA",
+    # Industrials / aerospace / transport
+    "HON", "MMM", "EMR", "ETN", "PH", "ITW", "URI", "PCAR", "NOC", "GD", "LHX", "HWM", "TDG",
+    "AXON", "JCI", "CARR", "OTIS", "WM", "RSG", "CSX", "UNP", "NSC", "ODFL", "AAL", "LUV", "ALK",
+    "JBLU", "ACHR", "JOBY", "RKLB", "ASTS", "PWR", "EME",
+    # Energy / materials
+    "EOG", "MPC", "VLO", "PSX", "KMI", "WMB", "OKE", "ET", "EPD", "LNG", "BKR", "FANG", "APA",
+    "EQT", "AR", "RRC", "CTRA", "CCJ", "UEC", "LEU", "SMR", "NUE", "STLD", "CLF", "AA", "FCX",
+    "NEM", "SCCO", "MP", "ALB", "LIN", "APD", "DOW", "LYB", "DD", "MOS", "CF", "NTR",
+    # Utilities / real estate
+    "DUK", "SO", "D", "AEP", "EXC", "SRE", "PCG", "NRG", "TLN", "AMT", "PLD", "CCI", "EQIX", "O",
+    "SPG", "DLR", "VICI",
+    # Healthcare
+    "TMO", "DHR", "ABT", "ISRG", "SYK", "BSX", "MDT", "EW", "ZTS", "VRTX", "REGN", "BIIB", "ELV",
+    "CI", "HUM", "CNC", "MCK", "COR", "HCA", "DXCM", "IDXX", "ALGN", "PODD", "NVO", "AZN", "GSK",
+    "SNY", "TEVA", "VKTX", "BNTX", "CRSP", "ILMN", "IQV", "BDX",
+    # Media / entertainment
+    "CHTR", "WBD", "FOXA", "LYV", "SIRI",
 ]
 
 # Base filters (every scan)

@@ -2,6 +2,14 @@
 
 Read these before using the logs for analysis or training.
 
+## 2026-12-28: stock list expanded from 172 to 484 names
+
+The options scanner's list (`UNIVERSE` in `scanner/config.py`) grew from 172 to 484 tickers at about
+11:30 AM ET on 2026-12-28. The setup rules, contract filters and paper trading rules did not change, so
+trades before and after are comparable. Setup counts per day are not: expect roughly two to three times as
+many. The stock market mood's breadth and trend parts are measured across the scanned list, so mood scores
+before and after this point are on slightly different bases.
+
 ## 2026-12-28: stock options, missing quotes and holidays
 
 **Missing quotes.** When Yahoo has no quote for an option, often before the open, it sends a 0 bid and a 0
