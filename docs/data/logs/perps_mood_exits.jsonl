@@ -104,3 +104,5 @@
 {"kind":"result","market":"perps","t":"2026-12-28T23:30:41.898784+00:00","id":99,"label":"AAVE short 3x","swing":20,"trigger_time":"2026-12-28T15:30:45.703869+00:00","pnl_if_closed":5.03,"final_pnl":-24.43,"final_reason":"stop 1.5 ATR hit","mood_edge":29.46}
 {"kind":"result","market":"perps","t":"2026-12-28T23:30:41.898784+00:00","id":99,"label":"AAVE short 3x","swing":30,"trigger_time":"2026-12-28T21:00:48.339637+00:00","pnl_if_closed":6.97,"final_pnl":-24.43,"final_reason":"stop 1.5 ATR hit","mood_edge":31.4}
 {"kind":"trigger","market":"perps","id":101,"label":"INIT short 3x","t":"2026-12-28T23:30:41.898784+00:00","swing":45,"mood_entry":-69,"mood_now":-23,"price":0.20923,"pnl_if_closed":75.13}
+{"kind":"trigger","market":"perps","id":97,"label":"WLD short 3x","t":"2026-12-28T23:45:42.158450+00:00","swing":30,"mood_entry":-52,"mood_now":4,"price":0.24424,"pnl_if_closed":8.14}
+{"kind":"trigger","market":"perps","id":97,"label":"WLD short 3x","t":"2026-12-28T23:45:42.158450+00:00","swing":45,"mood_entry":-52,"mood_now":4,"price":0.24424,"pnl_if_closed":8.14}
