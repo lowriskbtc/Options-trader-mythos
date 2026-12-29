@@ -120,3 +120,4 @@
 {"kind":"trigger","market":"perps","id":105,"label":"DOGE short 3x","t":"2026-12-29T08:45:46.887504+00:00","swing":30,"mood_entry":-23,"mood_now":13,"price":0.047183,"pnl_if_closed":-13.43}
 {"kind":"trigger","market":"perps","id":106,"label":"ETH short 3x","t":"2026-12-29T08:45:46.887504+00:00","swing":20,"mood_entry":-19,"mood_now":13,"price":1564.4,"pnl_if_closed":-14.4}
 {"kind":"trigger","market":"perps","id":106,"label":"ETH short 3x","t":"2026-12-29T08:45:46.887504+00:00","swing":30,"mood_entry":-19,"mood_now":13,"price":1564.4,"pnl_if_closed":-14.4}
+{"kind":"trigger","market":"perps","id":103,"label":"XPL long 3x","t":"2026-12-29T11:00:41.899510+00:00","swing":30,"mood_entry":6,"mood_now":-25,"price":0.023696,"pnl_if_closed":-10.06}
