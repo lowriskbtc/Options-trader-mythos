@@ -106,3 +106,6 @@
 {"kind":"trigger","market":"perps","id":101,"label":"INIT short 3x","t":"2026-12-28T23:30:41.898784+00:00","swing":45,"mood_entry":-69,"mood_now":-23,"price":0.20923,"pnl_if_closed":75.13}
 {"kind":"trigger","market":"perps","id":97,"label":"WLD short 3x","t":"2026-12-28T23:45:42.158450+00:00","swing":30,"mood_entry":-52,"mood_now":4,"price":0.24424,"pnl_if_closed":8.14}
 {"kind":"trigger","market":"perps","id":97,"label":"WLD short 3x","t":"2026-12-28T23:45:42.158450+00:00","swing":45,"mood_entry":-52,"mood_now":4,"price":0.24424,"pnl_if_closed":8.14}
+{"kind":"result","market":"perps","t":"2026-12-29T02:00:53.084335+00:00","id":97,"label":"WLD short 3x","swing":20,"trigger_time":"2026-12-28T20:45:44.442238+00:00","pnl_if_closed":39.0,"final_pnl":-33.27,"final_reason":"stop 1.5 ATR hit","mood_edge":72.27}
+{"kind":"result","market":"perps","t":"2026-12-29T02:00:53.084335+00:00","id":97,"label":"WLD short 3x","swing":30,"trigger_time":"2026-12-28T23:45:42.158450+00:00","pnl_if_closed":8.14,"final_pnl":-33.27,"final_reason":"stop 1.5 ATR hit","mood_edge":41.41}
+{"kind":"result","market":"perps","t":"2026-12-29T02:00:53.084335+00:00","id":97,"label":"WLD short 3x","swing":45,"trigger_time":"2026-12-28T23:45:42.158450+00:00","pnl_if_closed":8.14,"final_pnl":-33.27,"final_reason":"stop 1.5 ATR hit","mood_edge":41.41}
