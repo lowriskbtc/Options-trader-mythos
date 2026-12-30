@@ -135,3 +135,5 @@
 {"kind":"result","market":"perps","t":"2026-12-30T10:15:51.077016+00:00","id":108,"label":"LTC short 3x","swing":45,"trigger_time":"2026-12-30T05:15:39.058272+00:00","pnl_if_closed":-7.59,"final_pnl":-10.03,"final_reason":"setup turned invalid","mood_edge":2.44}
 {"kind":"result","market":"perps","t":"2026-12-30T14:30:53.493095+00:00","id":109,"label":"XMR long 3x","swing":20,"trigger_time":"2026-12-30T03:45:34.326170+00:00","pnl_if_closed":-2.46,"final_pnl":-14.84,"final_reason":"setup turned invalid","mood_edge":12.38}
 {"kind":"trigger","market":"perps","id":112,"label":"CC long 3x","t":"2026-12-30T17:00:46.543219+00:00","swing":20,"mood_entry":63,"mood_now":37,"price":0.095547,"pnl_if_closed":-5.84}
+{"kind":"trigger","market":"perps","id":112,"label":"CC long 3x","t":"2026-12-30T18:00:45.842045+00:00","swing":30,"mood_entry":63,"mood_now":-15,"price":0.095381,"pnl_if_closed":-8.43}
+{"kind":"trigger","market":"perps","id":112,"label":"CC long 3x","t":"2026-12-30T18:00:45.842045+00:00","swing":45,"mood_entry":63,"mood_now":-15,"price":0.095381,"pnl_if_closed":-8.43}
