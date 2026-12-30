@@ -125,3 +125,7 @@
 {"kind":"result","market":"perps","t":"2026-12-29T18:15:39.980219+00:00","id":103,"label":"XPL long 3x","swing":30,"trigger_time":"2026-12-29T11:00:41.899510+00:00","pnl_if_closed":-10.06,"final_pnl":-31.33,"final_reason":"stop 1.5 ATR hit","mood_edge":21.27}
 {"kind":"trigger","market":"perps","id":108,"label":"LTC short 3x","t":"2026-12-30T02:30:57.115096+00:00","swing":20,"mood_entry":-36,"mood_now":-9,"price":39.5772,"pnl_if_closed":0.27}
 {"kind":"trigger","market":"perps","id":109,"label":"XMR long 3x","t":"2026-12-30T03:45:34.326170+00:00","swing":20,"mood_entry":-9,"mood_now":-34,"price":396.791,"pnl_if_closed":-2.46}
+{"kind":"result","market":"perps","t":"2026-12-30T05:15:39.058272+00:00","id":106,"label":"ETH short 3x","swing":20,"trigger_time":"2026-12-29T08:45:46.887504+00:00","pnl_if_closed":-14.4,"final_pnl":-13.94,"final_reason":"setup turned invalid","mood_edge":-0.46}
+{"kind":"result","market":"perps","t":"2026-12-30T05:15:39.058272+00:00","id":106,"label":"ETH short 3x","swing":30,"trigger_time":"2026-12-29T08:45:46.887504+00:00","pnl_if_closed":-14.4,"final_pnl":-13.94,"final_reason":"setup turned invalid","mood_edge":-0.46}
+{"kind":"trigger","market":"perps","id":108,"label":"LTC short 3x","t":"2026-12-30T05:15:39.058272+00:00","swing":30,"mood_entry":-36,"mood_now":16,"price":39.786,"pnl_if_closed":-7.59}
+{"kind":"trigger","market":"perps","id":108,"label":"LTC short 3x","t":"2026-12-30T05:15:39.058272+00:00","swing":45,"mood_entry":-36,"mood_now":16,"price":39.786,"pnl_if_closed":-7.59}
