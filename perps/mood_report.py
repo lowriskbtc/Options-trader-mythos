@@ -25,6 +25,18 @@ def tag(c):
     return "with" if s >= 10 else "against" if s <= -10 else "neutral"
 
 
+def what_if(state, pl):
+    """For the widget: the account P&L without the trades taken against the mood, and the filter's own record
+    (skipped trades followed on paper since it went on)."""
+    closed = [c for c in state.get("closed", []) if not c.get("shadow")]
+    against = [c for c in closed if tag(c) == "against"]
+    skipped = state.get("mood_skips_closed", [])
+    return {"pl_without_against": round(pl - sum(c["pnl"] for c in against), 2), "against_trades": len(against),
+            "against_pnl": round(sum(c["pnl"] for c in against), 2), "filter_since": FILTER_ON,
+            "skipped_closed": len(skipped), "skipped_pnl": round(sum(c["pnl"] for c in skipped), 2),
+            "skipped_open": len(state.get("mood_skips", []))}
+
+
 def luck(pnls, n_boot=20000, seed=7):
     """Share of bootstrap resamples whose average is on the other side of zero."""
     if len(pnls) < 3:

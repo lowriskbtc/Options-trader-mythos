@@ -143,6 +143,11 @@ def main(argv=None):
           f"{len(st['closed'])} closed, equity ${paper.equity(st):,.2f}")
     # a small paper summary inside perps.json, for the Home screen widget (perps_paper.json keeps growing)
     res["paper"] = TL.paper_summary(st, paper.equity(st), now)
+    try:
+        from .mood_report import what_if
+        res["paper"]["what_if"] = what_if(st, res["paper"]["pl"])      # the widget's "What if" line
+    except Exception as e:
+        print(f"what-if failed: {type(e).__name__}: {e}")
     with open(a.out, "w") as f:
         json.dump(res, f, separators=(",", ":"))
     log_dir = os.path.join(os.path.dirname(a.paper_state) or ".", "logs")
