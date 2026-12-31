@@ -150,3 +150,6 @@
 {"kind":"trigger","market":"perps","id":119,"label":"PUMP long 3x","t":"2026-12-31T15:00:46.231752+00:00","swing":20,"mood_entry":69,"mood_now":45,"price":0.003678,"pnl_if_closed":25.05}
 {"kind":"trigger","market":"perps","id":119,"label":"PUMP long 3x","t":"2026-12-31T15:15:38.700366+00:00","swing":30,"mood_entry":69,"mood_now":22,"price":0.003656,"pnl_if_closed":15.92}
 {"kind":"trigger","market":"perps","id":119,"label":"PUMP long 3x","t":"2026-12-31T15:15:38.700366+00:00","swing":45,"mood_entry":69,"mood_now":22,"price":0.003656,"pnl_if_closed":15.92}
+{"kind":"trigger","market":"perps","id":121,"label":"PAXG long 3x","t":"2026-12-31T23:15:33.001123+00:00","swing":20,"mood_entry":-3,"mood_now":-30,"price":3556.775,"pnl_if_closed":-1.93}
+{"kind":"trigger","market":"perps","id":122,"label":"CC long 3x","t":"2026-12-31T23:15:33.001123+00:00","swing":20,"mood_entry":1,"mood_now":-30,"price":0.105671,"pnl_if_closed":18.24}
+{"kind":"trigger","market":"perps","id":122,"label":"CC long 3x","t":"2026-12-31T23:15:33.001123+00:00","swing":30,"mood_entry":1,"mood_now":-30,"price":0.105671,"pnl_if_closed":18.24}
