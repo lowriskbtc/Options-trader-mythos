@@ -14,6 +14,7 @@ import sys
 
 PATH = "docs/data/perps_paper.json"
 SPOTTED = "2026-12-28T13:45:00+00:00"       # when the with/against pattern was first pointed out
+FILTER_ON = "2026-12-31T16:00:00+00:00"     # from here the trader skips against-mood trades and follows them on paper
 
 
 def tag(c):
@@ -57,14 +58,26 @@ def report(state, now=None):
             out.append("  " + line(t.capitalize(), [c for c in rows if tag(c) == t]))
         w = sum(c["pnl"] for c in rows if tag(c) != "against")
         out.append(f"  Without the against-mood trades: {w:+,.0f} instead of {sum(c['pnl'] for c in rows):+,.0f}")
+    real = [c for c in closed if c["opened"] >= FILTER_ON]
+    skipped = [c for c in state.get("mood_skips_closed", []) if c["opened"] >= FILTER_ON]
+    out.append("\nSince the mood filter went on (Dec 31): real trades vs the skipped against-mood trades")
+    out.append("  " + line("Taken", real))
+    out.append("  " + line("Skipped, followed on paper", skipped))
+    out.append(f"  Still being followed: {len(state.get('mood_skips', []))} skipped, {len(state.get('positions', []))} real open")
+    if skipped:
+        out.append(f"  The filter so far: {'saved' if sum(c['pnl'] for c in skipped) < 0 else 'cost'} "
+                   f"${abs(sum(c['pnl'] for c in skipped)):,.0f}")
     since = (now - dt.timedelta(days=1)).isoformat()
     day = [c for c in closed if c["exit_time"] >= since]
+    day_skips = [c for c in state.get("mood_skips_closed", []) if c["exit_time"] >= since]
     out.append("\nLast 24 hours")
     for t in ("with", "against", "neutral"):
         r = [c for c in day if tag(c) == t]
         if r:
             out.append(f"  {t.capitalize()}: {len(r)} closed, {sum(c['pnl'] for c in r):+,.0f}")
-    if not day:
+    if day_skips:
+        out.append(f"  Skipped against-mood (paper only): {len(day_skips)} closed, {sum(c['pnl'] for c in day_skips):+,.0f}")
+    if not day and not day_skips:
         out.append("  No trades closed")
     return "\n".join(out)
 

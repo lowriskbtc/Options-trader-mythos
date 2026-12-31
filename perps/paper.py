@@ -41,6 +41,10 @@ DEFAULTS = {
     "reentry_cooldown_hours": 12,
     # Claude reviews open positions and can close them early (see scanner/checkin.py)
     "claude_checkin": {"auto": True, "act": True, "min_confidence": 0.7, "every_hours": 4},
+    # From 2026-12-31: no new trade when the market mood at entry is at least this far against its side
+    # (a long when the mood is -10 or lower, a short when it is +10 or higher). Each skipped trade is still
+    # followed on paper as a shadow, so its would-be result is recorded.
+    "mood_filter": {"on": True, "min_against": 10},
     # Shadow only: log a would-be exit the first time the mood moves this many points against a position
     "mood_exit_shadow": {"swings": [20, 30, 45]},
 }
@@ -304,6 +308,27 @@ def _manage_shadows(st, s, hl, results, markets, now):
     st["shadows"] = tmp["positions"]
 
 
+def _manage_mood_skips(st, s, hl, results, markets, now):
+    """Follow trades the mood filter skipped, under the same rules, and record how each would have ended."""
+    if not st.get("mood_skips"):
+        return
+    tmp = {"positions": st["mood_skips"], "closed": [], "cash": 0.0, "events": []}
+    manage(tmp, s, hl, results, markets, now)
+    rows = []
+    for done in tmp["closed"]:
+        keep = {k: done.get(k) for k in ("id", "coin", "side", "setup", "lev", "entry", "exit", "opened", "exit_time",
+                                         "reason", "pnl", "pnl_pct", "mood_at_entry", "label")}
+        st.setdefault("mood_skips_closed", []).insert(0, keep)
+        rows.append({"kind": "skipped_trade", "market": "perps", "t": now.isoformat(), **keep})
+    st["mood_skips_closed"] = st.get("mood_skips_closed", [])[:400]
+    st["mood_skips"] = tmp["positions"]
+    if rows:
+        try:
+            TL.append(os.path.join(LOG_DIR, "perps_mood_skips.jsonl"), rows)
+        except Exception as e:
+            print(f"mood skip log failed: {type(e).__name__}: {e}")
+
+
 def _track(p, hi, lo):
     """Highest and lowest price seen while the position was open (for best/worst move)."""
     p["hi"] = max(p.get("hi", p["entry"]), hi)
@@ -420,6 +445,8 @@ def enter(st, s, results, markets, now):
     held = {p["coin"] for p in st["positions"]}
     cool = now - dt.timedelta(hours=s["reentry_cooldown_hours"])
     held |= {c["coin"] for c in st["closed"] if dt.datetime.fromisoformat(c["exit_time"]) > cool}
+    held |= {p["coin"] for p in st.get("mood_skips", [])}
+    held |= {c["coin"] for c in st.get("mood_skips_closed", []) if dt.datetime.fromisoformat(c["exit_time"]) > cool}
     for key, scan in results.get("scans", {}).items():
         for h in scan.get("hits", []):
             if len(st["positions"]) >= s["max_open_positions"]:
@@ -442,7 +469,9 @@ def enter(st, s, results, markets, now):
                 continue
             margin = float(s["margin_per_trade"])
             fee = margin * lev * s["taker_fee_bps"] / 10_000
-            if margin + fee > st["cash"]:
+            mf, mood = s.get("mood_filter") or {}, (results.get("sentiment") or {}).get("score")
+            against = mf.get("on") and mood is not None and mood * d <= -float(mf.get("min_against", 10))
+            if not against and margin + fee > st["cash"]:
                 continue
             p = {"id": st["next_id"], "coin": coin, "setup": key, "side": side, "lev": lev,
                  "entry": fill, "size": margin * lev / fill, "margin": margin, "entry_fee": round(fee, 4),
@@ -453,6 +482,14 @@ def enter(st, s, results, markets, now):
                  "label": f"{coin} {side} {lev}x", "at_entry": _entry_facts(h, mk, results)}
             if lev < top:
                 p["lev_note"] = f"leverage lowered from {top}x to {lev}x so the stop comes before liquidation"
+            if against:
+                st["next_id"] += 1
+                st.setdefault("mood_skips", []).append({**p, "shadow": True, "mood_skip": True, "mood_at_entry": mood,
+                                                        "label": f"{coin} {side} {lev}x (skipped)"})
+                held.add(coin)
+                _event(st, now, f"Skipped {coin} {side}: the market mood ({mood:+d}) is against it. "
+                                f"Following it on paper only, to record what it would have done")
+                continue
             st["next_id"] += 1
             st["cash"] -= margin + fee
             st["positions"].append(p)
@@ -472,6 +509,10 @@ def step(hl, results, markets, now, settings=None, path=STATE_PATH, checkin=Fals
     if st["positions"]:
         manage(st, s, hl, results, markets, now)
     _manage_shadows(st, s, hl, results, markets, now)
+    try:
+        _manage_mood_skips(st, s, hl, results, markets, now)
+    except Exception as e:
+        print(f"mood skip shadow error: {type(e).__name__}: {e}")
     try:
         _mood_exits(st, s, results, markets, now)      # logs only; it never closes a position
     except Exception as e:

@@ -327,3 +327,27 @@ def test_safe_leverage():
     assert paper._safe_leverage(3, 1 / 80, 0.02, 1.25) == 3
     assert paper._safe_leverage(3, 1 / 6, 0.242, 1.25) == 2
     assert paper._safe_leverage(3, 1 / 6, 0.7, 1.25) is None
+
+
+def test_mood_filter_skips_against_mood_trades_and_follows_them(tmp_path):
+    path = str(tmp_path / "p.json")
+    res = lambda score, status="triggered": {**results(status=status), "sentiment": {"score": score}}
+    st = paper.step(FakeHL([]), res(-40), MK, NOW, S(), path)             # a long while the mood is -40
+    assert not st["positions"] and len(st["mood_skips"]) == 1 and st["cash"] == 10_000
+    assert st["events"][0]["text"].startswith("Skipped BTC long: the market mood (-40)")
+    st = paper.step(FakeHL([]), res(-40), MK, NOW + dt.timedelta(minutes=15), S(), path)
+    assert len(st["mood_skips"]) == 1                                      # not skipped twice
+    st = paper.step(FakeHL([(100.0, 104.0)]), res(-40, "ready"), MK, NOW + dt.timedelta(minutes=30), S(), path)
+    assert not st["mood_skips"] and st["mood_skips_closed"][0]["reason"].startswith("target")
+    assert st["mood_skips_closed"][0]["pnl"] > 0 and st["cash"] == 10_000 and not st["closed"]
+    row = json.loads(open(tmp_path / "logs" / "perps_mood_skips.jsonl").read())
+    assert row["kind"] == "skipped_trade" and row["mood_at_entry"] == -40
+
+
+def test_mood_filter_lets_with_mood_and_neutral_trades_through(tmp_path):
+    for score in (40, 5, -9):
+        path = str(tmp_path / f"p{score}.json")
+        st = paper.step(FakeHL([]), {**results(), "sentiment": {"score": score}}, MK, NOW, S(), path)
+        assert len(st["positions"]) == 1 and not st.get("mood_skips")
+    off = paper.step(FakeHL([]), {**results(), "sentiment": {"score": -40}}, MK, NOW, S(mood_filter={"on": False}), str(tmp_path / "off.json"))
+    assert len(off["positions"]) == 1

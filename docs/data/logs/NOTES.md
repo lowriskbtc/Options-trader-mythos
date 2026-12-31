@@ -2,6 +2,15 @@
 
 Read these before using the logs for analysis or training.
 
+## 2026-12-31: crypto mood filter turned on
+
+From about 11:00 AM ET on 2026-12-31, the crypto paper trader no longer opens a trade when the market mood at entry is
+10 or more points against its side: a long when the mood is −10 or lower, a short when it is +10 or higher
+(`mood_filter` in `perps/paper.py`). Each skipped trade is still followed on paper under the same rules, with no
+effect on cash. Its result goes to `perps_mood_skips.jsonl` (`kind: skipped_trade`) and `mood_skips_closed` in
+`perps_paper.json`. Trades from before this include against-mood trades; trades after don't. Use `features.mood` to
+tell them apart. `python -m perps.mood_report` compares the real trades with the skipped ones.
+
 ## 2026-12-28: stock list expanded from 172 to 479 names
 
 The options scanner's list (`UNIVERSE` in `scanner/config.py`) grew from 172 to 479 tickers at about
