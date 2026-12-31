@@ -142,3 +142,5 @@
 {"kind":"result","market":"perps","t":"2026-12-30T19:30:48.436771+00:00","id":105,"label":"DOGE short 3x","swing":45,"trigger_time":"2026-12-30T05:45:40.460642+00:00","pnl_if_closed":-0.84,"final_pnl":36.32,"final_reason":"target 3 ATR reached","mood_edge":-37.16}
 {"kind":"trigger","market":"perps","id":114,"label":"kSHIB short 3x","t":"2026-12-30T23:45:43.613227+00:00","swing":20,"mood_entry":38,"mood_now":58,"price":0.003039,"pnl_if_closed":-4.88}
 {"kind":"trigger","market":"perps","id":114,"label":"kSHIB short 3x","t":"2026-12-31T00:00:47.125125+00:00","swing":30,"mood_entry":38,"mood_now":75,"price":0.003039,"pnl_if_closed":-4.88}
+{"kind":"result","market":"perps","t":"2026-12-31T00:45:40.493965+00:00","id":114,"label":"kSHIB short 3x","swing":20,"trigger_time":"2026-12-30T23:45:43.613227+00:00","pnl_if_closed":-4.88,"final_pnl":-20.65,"final_reason":"stop 1.5 ATR hit","mood_edge":15.77}
+{"kind":"result","market":"perps","t":"2026-12-31T00:45:40.493965+00:00","id":114,"label":"kSHIB short 3x","swing":30,"trigger_time":"2026-12-31T00:00:47.125125+00:00","pnl_if_closed":-4.88,"final_pnl":-20.65,"final_reason":"stop 1.5 ATR hit","mood_edge":15.77}
