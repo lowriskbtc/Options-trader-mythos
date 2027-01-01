@@ -167,3 +167,4 @@
 {"kind":"trigger","market":"perps","id":129,"label":"BTC short 3x","t":"2027-01-01T16:15:52.321265+00:00","swing":20,"mood_entry":-13,"mood_now":9,"price":49108.0,"pnl_if_closed":-0.44}
 {"kind":"trigger","market":"perps","id":129,"label":"BTC short 3x","t":"2027-01-01T17:00:48.378996+00:00","swing":30,"mood_entry":-13,"mood_now":17,"price":49127.0,"pnl_if_closed":-1.01}
 {"kind":"trigger","market":"perps","id":129,"label":"BTC short 3x","t":"2027-01-01T17:15:32.828777+00:00","swing":45,"mood_entry":-13,"mood_now":44,"price":49331.0,"pnl_if_closed":-7.24}
+{"kind":"trigger","market":"perps","id":132,"label":"XMR long 3x","t":"2027-01-01T17:30:35.166251+00:00","swing":20,"mood_entry":44,"mood_now":19,"price":402.745,"pnl_if_closed":-2.08}
