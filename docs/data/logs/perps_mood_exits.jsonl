@@ -164,3 +164,4 @@
 {"kind":"result","market":"perps","t":"2027-01-01T14:15:34.657736+00:00","id":122,"label":"CC long 3x","swing":20,"trigger_time":"2026-12-31T23:15:33.001123+00:00","pnl_if_closed":18.24,"final_pnl":-48.92,"final_reason":"setup turned invalid","mood_edge":67.16}
 {"kind":"result","market":"perps","t":"2027-01-01T14:15:34.657736+00:00","id":122,"label":"CC long 3x","swing":30,"trigger_time":"2026-12-31T23:15:33.001123+00:00","pnl_if_closed":18.24,"final_pnl":-48.92,"final_reason":"setup turned invalid","mood_edge":67.16}
 {"kind":"result","market":"perps","t":"2027-01-01T14:15:34.657736+00:00","id":122,"label":"CC long 3x","swing":45,"trigger_time":"2027-01-01T01:00:38.166693+00:00","pnl_if_closed":5.24,"final_pnl":-48.92,"final_reason":"setup turned invalid","mood_edge":54.16}
+{"kind":"trigger","market":"perps","id":129,"label":"BTC short 3x","t":"2027-01-01T16:15:52.321265+00:00","swing":20,"mood_entry":-13,"mood_now":9,"price":49108.0,"pnl_if_closed":-0.44}
