@@ -170,3 +170,6 @@
 {"kind":"trigger","market":"perps","id":132,"label":"XMR long 3x","t":"2027-01-01T17:30:35.166251+00:00","swing":20,"mood_entry":44,"mood_now":19,"price":402.745,"pnl_if_closed":-2.08}
 {"kind":"trigger","market":"perps","id":132,"label":"XMR long 3x","t":"2027-01-01T19:00:44.530441+00:00","swing":30,"mood_entry":44,"mood_now":-6,"price":400.97,"pnl_if_closed":-8.71}
 {"kind":"trigger","market":"perps","id":132,"label":"XMR long 3x","t":"2027-01-01T19:00:44.530441+00:00","swing":45,"mood_entry":44,"mood_now":-6,"price":400.97,"pnl_if_closed":-8.71}
+{"kind":"result","market":"perps","t":"2027-01-01T21:00:44.419887+00:00","id":132,"label":"XMR long 3x","swing":20,"trigger_time":"2027-01-01T17:30:35.166251+00:00","pnl_if_closed":-2.08,"final_pnl":-20.6,"final_reason":"stop 1.5 ATR hit","mood_edge":18.52}
+{"kind":"result","market":"perps","t":"2027-01-01T21:00:44.419887+00:00","id":132,"label":"XMR long 3x","swing":30,"trigger_time":"2027-01-01T19:00:44.530441+00:00","pnl_if_closed":-8.71,"final_pnl":-20.6,"final_reason":"stop 1.5 ATR hit","mood_edge":11.89}
+{"kind":"result","market":"perps","t":"2027-01-01T21:00:44.419887+00:00","id":132,"label":"XMR long 3x","swing":45,"trigger_time":"2027-01-01T19:00:44.530441+00:00","pnl_if_closed":-8.71,"final_pnl":-20.6,"final_reason":"stop 1.5 ATR hit","mood_edge":11.89}
