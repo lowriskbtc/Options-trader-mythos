@@ -99,23 +99,23 @@ INDICATORS = {
 # Pre-breakout (calls)
 BREAKOUT = {
     "max_dist_pct": 3.0,     # close is 0-3% below the prior 20-day high
-    "rsi_min": 55, "rsi_max": 70,
-    "bb_rank_max": 25,       # band width in lowest 25% of last ~6 months
+    "rsi_min": 50, "rsi_max": 75,   # loose-1 (to 2027-01-02): 55-70
+    "bb_rank_max": 50,       # band width in lowest 50% of last ~6 months; loose-1: 25
     "vol_ratio_min": 1.0,    # 5-day avg volume > 20-day avg volume
 }
 
 # Pullback (calls)
 PULLBACK = {
     "sma20_band_pct": 2.0,   # close within +/-2% of the 20-day MA
-    "rsi_min": 40, "rsi_max": 50,
+    "rsi_min": 35, "rsi_max": 55,   # loose-1: 40-50
     "vol_ratio_max": 1.0,    # 5-day avg volume < 20-day avg volume
 }
 
 # Pre-breakdown (puts) - mirror of breakout
 BREAKDOWN = {
     "max_dist_pct": 3.0,     # close is 0-3% above the prior 20-day low
-    "rsi_min": 30, "rsi_max": 45,
-    "bb_rank_max": 25,
+    "rsi_min": 25, "rsi_max": 50,   # loose-1: 30-45
+    "bb_rank_max": 50,              # loose-1: 25
     "vol_ratio_min": 1.0,
 }
 
@@ -123,7 +123,7 @@ BREAKDOWN = {
 # Loosened on 12/17 to collect paper-trade data: Yahoo's delayed option quotes run wide, and almost
 # nothing passed. Paper trades still buy at the ask and sell at the bid, so wide spreads cost what
 # they would. Every trade records RULES and its entry numbers so these can be tightened from results.
-RULES = "loose-1"
+RULES = "loose-2"           # from 2027-01-02: looser squeeze, RSI bands and chase window (see docs/data/logs/NOTES.md)
 CONTRACTS = {
     "dte_min": 7, "dte_max": 14,
     "strikes_out": 1,        # ATM strike plus this many strikes OTM
@@ -149,7 +149,7 @@ MODE_WINDOWS = {
 # Status rules for the watchlist once price moves
 WATCH = {
     # Past the trigger level by more than this -> "gapped past" (chasing)
-    "max_chase_pct": 2.0,
+    "max_chase_pct": 3.0,       # loose-1: 2.0
 }
 
 OUTPUT_PATH = "docs/data/results.json"

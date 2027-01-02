@@ -2,6 +2,23 @@
 
 Read these before using the logs for analysis or training.
 
+## 2027-01-02: stock setup rules loosened (loose-1 → loose-2)
+
+From 2027-01-02 the options scanner's setup rules are looser, to get more paper trades. The plan is to tighten
+them again if the results turn bad. The `rules` field in `options_signals.jsonl` and each trade's entry facts say
+which version a row came from.
+
+| Setting | loose-1 (to 2027-01-01) | loose-2 (from 2027-01-02) |
+|---|---|---|
+| Breakout / breakdown squeeze (`bb_rank_max`) | lowest 25% of 6 months | lowest 50% |
+| Breakout RSI | 55–70 | 50–75 |
+| Breakdown RSI | 30–45 | 25–50 |
+| Pullback RSI | 40–50 | 35–55 |
+| Chase window (`max_chase_pct`) | 2% past the trigger | 3% |
+
+Nothing else changed: the same 479-name list, contract filters and paper-trading rules (+50% target, −35% stop,
+exit 2 days before expiry, $500 a trade, 5 positions).
+
 ## 2026-12-31: crypto mood filter turned on
 
 From about 11:00 AM ET on 2026-12-31, the crypto paper trader no longer opens a trade when the market mood at entry is

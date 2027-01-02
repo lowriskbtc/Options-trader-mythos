@@ -19,14 +19,14 @@ def metrics(**kw):
 def test_breakout_pass_and_each_rule_fails():
     assert setups.breakout(metrics())[0]
     for bad in [dict(price=9), dict(avg_volume=9e5), dict(sma50=101), dict(dist_high_pct=3.5),
-                dict(dist_high_pct=-0.5), dict(bb_rank=40), dict(vol_ratio=0.9), dict(rsi=72), dict(rsi=50)]:
+                dict(dist_high_pct=-0.5), dict(bb_rank=60), dict(vol_ratio=0.9), dict(rsi=77), dict(rsi=48)]:
         assert not setups.breakout(metrics(**bad))[0], bad
 
 
 def test_pullback():
     m = metrics(rsi=45, vol_ratio=0.8, dist_sma20_pct=-1.2)
     assert setups.pullback(m)[0]
-    assert not setups.pullback({**m, "rsi": 55})[0]
+    assert not setups.pullback({**m, "rsi": 57})[0]
     assert not setups.pullback({**m, "vol_ratio": 1.2})[0]
     assert not setups.pullback({**m, "dist_sma20_pct": 3.0})[0]
 
@@ -35,7 +35,7 @@ def test_breakdown_mirror():
     m = metrics(sma50=110, rsi=38, dist_low_pct=2.0)
     assert setups.breakdown(m)[0]
     assert not setups.breakdown({**m, "sma50": 90})[0]
-    assert not setups.breakdown({**m, "rsi": 50})[0]
+    assert not setups.breakdown({**m, "rsi": 52})[0]
 
 
 def test_rsi_bounds():
@@ -126,7 +126,8 @@ def test_status_breakout():
     m = metrics(next_high20=105, sma50=95)
     assert W.status("breakout", m, 103)[0] == "ready"
     assert W.status("breakout", m, 106)[0] == "triggered"
-    assert W.status("breakout", m, 108)[0] == "gapped"
+    assert W.status("breakout", m, 108)[0] == "triggered"      # 3% chase window (loose-2)
+    assert W.status("breakout", m, 109)[0] == "gapped"
     assert W.status("breakout", m, 94)[0] == "invalid"
 
 
